@@ -36,14 +36,15 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 - If a window cannot be resolved or controlled, show a recoverable unavailable state rather than silently activating a different window.
 - A user must be able to remove a pinned item manually.
 - Window pinning checks existing Input Monitoring and Accessibility authorization at launch and starts monitoring only when authorized. It requests Input Monitoring only after an explicit user action in Settings; denied or unavailable access leaves pinning disabled and provides a separate System Settings recovery path.
-- Settings displays current Input Monitoring, Accessibility and Screen Recording authorization status, offers distinct native bordered Request and Open Settings buttons for each permission, and explains that macOS may not present a prompt after a prior decision. Status refreshes when Settings opens and when the app returns to the foreground.
+- Settings displays current Input Monitoring, Accessibility and Screen Recording authorization status, offers distinct native bordered Request and Open Settings buttons only for permissions that are not authorized, and explains Input Monitoring recovery only while that permission is missing. Status refreshes when Settings opens and when the app returns to the foreground.
 - Pinned windows are session-only unless the user explicitly enables saved entries; never serialize runtime window IDs, PIDs, AX references, titles, bounds, or screenshots.
 - A saved entry is unresolved after launch and cannot preview or activate until the user selects a current window from that app; never auto-match by title or bundle identifier alone.
 - Diagnostics are copied only after explicit consent and contain versions and state counts only; do not include window titles, bundle identifiers, screenshots, or captured content.
 - Pin-time preview snapshots remain in memory only, are captured with ScreenCaptureKit and are discarded on removal, mode change, or app quit.
 - New and legacy configurations without an explicit preview mode default to pin-time screenshots; an explicit saved preview mode remains unchanged.
 - Moving Dock Mini uses supported AppKit window movement; resize handles modify the dock length/thickness without changing its display or edge unexpectedly.
-- While revealed, each short end resizes length, the exposed long edge resizes thickness, and its two exposed corners resize both. Resize cursors appear only over those resize hit zones and return to the arrow outside them. Dragging blank panel material outside resize zones and window item content moves the panel after a 0.25-second long press; resizing never schedules auto-hide.
+- While revealed, each short end resizes length, the exposed long edge resizes thickness, and its two exposed corners resize both. Explicit native cursor rectangles and matching hit zones cover the handles, including expanded left/right exposed-side strips; resize cursors appear only within these regions. Dragging blank panel material outside resize zones and window item content moves the panel after a 0.25-second long press; resizing never schedules auto-hide.
+- Pinned app icons are horizontally and vertically centered within their item cells for every dock orientation.
 - When a bottom-edge panel is hidden, it retracts below the display and slides upward from the bottom reveal strip; left/right-edge panels retract through their selected side.
 - A left/right-edge panel keeps a visible clearance from the adjacent top/bottom edge; a bottom-edge panel keeps clearance from both left/right ends. Drag resizing keeps the edge opposite the dragged handle anchored, so the panel follows the cursor while the other edge remains stationary.
 - The menu-bar pinned-window list shows each app icon and title, with a compact remove control aligned on the same row.
@@ -90,7 +91,7 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 - Multi-monitor and Space behavior is tested on physical macOS.
 - Pinning through drag or the menu restores the exact window's original position when Accessibility permits; failure to restore does not invalidate the pin and must be reported.
 - Dock order changes apply to individual pinned window instances and are saved with the optional pin list.
-- Menu-bar actions are presented using the native menu style; adding a window targets the previously active foreign app, not Dock Mini itself.
+- Menu-bar actions are presented using the native menu style; each pinned window has an inline trash-icon remove button on the same row, and adding a window targets the previously active foreign app, not Dock Mini itself.
 
 ### Saved entries (P5)
 - Saved entries are opt-in, stored locally, and can be disabled/cleared from Settings.

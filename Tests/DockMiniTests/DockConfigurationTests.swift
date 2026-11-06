@@ -77,6 +77,15 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertNil(DockResizeCursorResolver.handle(at: CGPoint(x: 180, y: 30), size: CGSize(width: 360, height: 68), edge: .bottom, revealStrip: 4))
     }
 
+    func testLeftDockResizeZonesAreWideAndAvoidItemInterior() {
+        let size = CGSize(width: 68, height: 360)
+
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 50, y: 180), size: size, edge: .left, revealStrip: 4), .right)
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 10, y: 4), size: size, edge: .left, revealStrip: 4), .top)
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 50, y: 12), size: size, edge: .left, revealStrip: 4), .topRight)
+        XCTAssertNil(DockResizeCursorResolver.handle(at: CGPoint(x: 30, y: 180), size: size, edge: .left, revealStrip: 4))
+    }
+
     func testAllSupportedLanguagesHaveCompleteCoreTranslationTable() {
         for language in DockLanguage.allCases {
             XCTAssertTrue(DockStrings.missingKeys(for: language).isEmpty, "Missing translations for \\(language.rawValue)")

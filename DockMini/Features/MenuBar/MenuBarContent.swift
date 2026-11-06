@@ -37,10 +37,11 @@ struct MenuBarContent: View {
                             Button {
                                 environment.removePinnedWindow(id: window.id)
                             } label: {
-                                Image(systemName: "xmark")
+                                Image(systemName: "trash")
                             }
                             .buttonStyle(.borderless)
                             .controlSize(.small)
+                            .accessibilityLabel(t(.removeFromDock))
                             .help(t(.removeFromDock))
                         }
                     }

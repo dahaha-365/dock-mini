@@ -21,6 +21,11 @@ enum DockResizeCursorStyle: Sendable {
     case openHand
 }
 
+struct DockResizeCursorRegion: Equatable, Sendable {
+    let rect: CGRect
+    let handle: DockResizeHandle
+}
+
 enum DockResizeSessionEvent: Sendable {
     case began(DockResizeHandle)
     case changed(DockResizeHandle, CGSize)
@@ -47,38 +52,56 @@ struct DockResizeSession: Sendable {
 }
 
 enum DockResizeCursorResolver {
+    static func cursorRegions(
+        size: CGSize,
+        edge: DockEdge,
+        revealStrip: Double
+    ) -> [DockResizeCursorRegion] {
+        let width = size.width
+        let height = size.height
+        let isVerticalDock = edge != .bottom
+        let thickness = isVerticalDock ? width : height
+        let length = isVerticalDock ? height : width
+        let resizeDepth = min(max(CGFloat(revealStrip + 16), 24), thickness)
+        let cornerDepth = min(28, length / 3)
+        let shortEdgeDepth = min(16, length / 3)
+
+        guard width > 0, height > 0 else { return [] }
+
+        if isVerticalDock {
+            let innerStart = edge == .left ? width - resizeDepth : 0
+            let shortEdgeWidth = width - resizeDepth
+            let upperCorner: DockResizeHandle = edge == .left ? .topRight : .topLeft
+            let lowerCorner: DockResizeHandle = edge == .left ? .bottomRight : .bottomLeft
+            return [
+                DockResizeCursorRegion(rect: CGRect(x: innerStart, y: 0, width: resizeDepth, height: cornerDepth), handle: upperCorner),
+                DockResizeCursorRegion(rect: CGRect(x: innerStart, y: height - cornerDepth, width: resizeDepth, height: cornerDepth), handle: lowerCorner),
+                DockResizeCursorRegion(rect: CGRect(x: 0, y: 0, width: shortEdgeWidth, height: shortEdgeDepth), handle: .top),
+                DockResizeCursorRegion(rect: CGRect(x: 0, y: height - shortEdgeDepth, width: shortEdgeWidth, height: shortEdgeDepth), handle: .bottom),
+                DockResizeCursorRegion(rect: CGRect(x: innerStart, y: cornerDepth, width: resizeDepth, height: max(0, height - cornerDepth * 2)), handle: edge == .left ? .right : .left)
+            ]
+        }
+
+        let leftCornerWidth = cornerDepth
+        let rightCornerX = width - cornerDepth
+        return [
+            DockResizeCursorRegion(rect: CGRect(x: 0, y: 0, width: leftCornerWidth, height: resizeDepth), handle: .topLeft),
+            DockResizeCursorRegion(rect: CGRect(x: rightCornerX, y: 0, width: cornerDepth, height: resizeDepth), handle: .topRight),
+            DockResizeCursorRegion(rect: CGRect(x: 0, y: resizeDepth, width: shortEdgeDepth, height: max(0, height - resizeDepth)), handle: .left),
+            DockResizeCursorRegion(rect: CGRect(x: width - shortEdgeDepth, y: resizeDepth, width: shortEdgeDepth, height: max(0, height - resizeDepth)), handle: .right),
+            DockResizeCursorRegion(rect: CGRect(x: cornerDepth, y: 0, width: max(0, width - cornerDepth * 2), height: resizeDepth), handle: .top)
+        ]
+    }
+
     static func handle(
         at point: CGPoint,
         size: CGSize,
         edge: DockEdge,
         revealStrip: Double
     ) -> DockResizeHandle? {
-        let isVerticalDock = edge != .bottom
-        let majorAxis = isVerticalDock ? size.height : size.width
-        let corner = min(24, majorAxis / 3)
-        let exposedDepth = min(CGFloat(revealStrip + 8), isVerticalDock ? size.width : size.height)
-
-        if isVerticalDock {
-            let onExposedSide = edge == .left ? point.x >= size.width - exposedDepth : point.x <= exposedDepth
-            let nearEnd = point.y <= corner || point.y >= size.height - corner
-            if !onExposedSide && point.y <= 10 { return .top }
-            if !onExposedSide && point.y >= size.height - 10 { return .bottom }
-            if onExposedSide && nearEnd && point.y <= corner {
-                return edge == .left ? .topRight : .topLeft
-            }
-            if onExposedSide && nearEnd && point.y >= size.height - corner {
-                return edge == .left ? .bottomRight : .bottomLeft
-            }
-            guard onExposedSide else { return nil }
-            return edge == .left ? .right : .left
-        }
-
-        if point.y <= exposedDepth && point.x <= corner { return .topLeft }
-        if point.y <= exposedDepth && point.x >= size.width - corner { return .topRight }
-        if point.x <= 10 { return .left }
-        if point.x >= size.width - 10 { return .right }
-        if point.y <= exposedDepth { return .top }
-        return nil
+        cursorRegions(size: size, edge: edge, revealStrip: revealStrip)
+            .first(where: { $0.rect.contains(point) })?
+            .handle
     }
 
     static func style(for handle: DockResizeHandle, edge: DockEdge) -> DockResizeCursorStyle {

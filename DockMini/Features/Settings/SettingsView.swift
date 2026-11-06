@@ -83,9 +83,11 @@ struct SettingsView: View {
             Section(t(.windowPinning)) {
                 Text(environment.dragMonitorStatus.localizedMessage(language: environment.configuration.language))
                     .foregroundStyle(.secondary)
-                Text(t(.permissionPromptHelp))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if !environment.isInputMonitoringAuthorized {
+                    Text(t(.permissionPromptHelp))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 permissionRow(
                     t(.inputMonitoring),
                     isAuthorized: environment.isInputMonitoringAuthorized,
@@ -148,12 +150,14 @@ struct SettingsView: View {
             Spacer()
             Label(isAuthorized ? t(.authorized) : t(.notAuthorized), systemImage: isAuthorized ? "checkmark.circle.fill" : "xmark.circle")
                 .foregroundStyle(isAuthorized ? .green : .secondary)
-            Button(t(.request)) { request() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            Button(t(.openSettings)) { openSettings() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+            if !isAuthorized {
+                Button(t(.request)) { request() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button(t(.openSettings)) { openSettings() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
         }
     }
 

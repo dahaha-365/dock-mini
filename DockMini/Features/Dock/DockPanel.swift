@@ -143,6 +143,7 @@ private final class DockPanelHostingView: NSHostingView<DockPanelContent> {
         resizeView.frame = bounds
         updateResizeViewConfiguration()
         resizeView.onResize = { [weak self] handle, delta in self?.onResizePanel?(handle, delta) }
+        resizeView.window?.invalidateCursorRects(for: resizeView)
     }
 
     func updatePanelConfiguration(_ configuration: DockConfiguration) {
@@ -153,6 +154,7 @@ private final class DockPanelHostingView: NSHostingView<DockPanelContent> {
     private func updateResizeViewConfiguration() {
         resizeView.edge = panelConfiguration.edge
         resizeView.revealStrip = panelConfiguration.revealStrip
+        resizeView.window?.invalidateCursorRects(for: resizeView)
     }
 }
 
@@ -202,7 +204,7 @@ private struct DockPanelContent: View {
         .frame(
             maxWidth: .infinity,
             maxHeight: .infinity,
-            alignment: configuration.edge == .bottom ? .leading : .top
+            alignment: .center
         )
         .padding(10)
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -245,10 +247,14 @@ private struct DockPanelContent: View {
                 } label: {
                     VStack(spacing: 3) {
                         let adaptiveIconSize = min(configuration.iconSize, max(configuration.thickness - 20, 20))
-                        appIcon(for: window)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: adaptiveIconSize, height: adaptiveIconSize)
+                        ZStack {
+                            appIcon(for: window)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: adaptiveIconSize, height: adaptiveIconSize)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: adaptiveIconSize)
                         Text(window.title ?? window.displayLabel)
                             .lineLimit(1)
                             .font(.caption2)
@@ -350,6 +356,18 @@ private final class DockPanelResizeView: NSView {
         )
         if let tracking { addTrackingArea(tracking) }
         super.updateTrackingAreas()
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        for region in DockResizeCursorResolver.cursorRegions(size: bounds.size, edge: edge, revealStrip: revealStrip) {
+            addCursorRect(
+                region.rect,
+                cursor: DockResizeCursorResolver.nativeCursor(
+                    for: DockResizeCursorResolver.style(for: region.handle, edge: edge)
+                )
+            )
+        }
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -477,28 +495,24 @@ private struct DockPanelMoveView: NSViewRepresentable {
         private func isBlankMoveArea(at point: NSPoint) -> Bool {
             let width = bounds.width
             let height = bounds.height
-            let margin: CGFloat = 10
             let cornerRadius: CGFloat = 16
-            guard bounds.insetBy(dx: margin, dy: margin).contains(point),
+            guard bounds.contains(point),
+                  point.x >= cornerRadius,
+                  point.x <= width - cornerRadius,
+                  point.y >= cornerRadius,
+                  point.y <= height - cornerRadius,
                   !(point.x < cornerRadius && point.y < cornerRadius),
                   !(point.x > width - cornerRadius && point.y < cornerRadius),
                   !(point.x < cornerRadius && point.y > height - cornerRadius),
                   !(point.x > width - cornerRadius && point.y > height - cornerRadius)
             else { return false }
 
-            let verticalDock = configuration.edge != .bottom
-            let minorAxis = verticalDock ? width : height
-            let resizeDepth = min(CGFloat(configuration.revealStrip + 8), minorAxis)
-            let resizeSpan = CGFloat(24)
-
-            if verticalDock {
-                if point.y <= 10 || point.y >= height - 10 { return false }
-                let exposedSide = configuration.edge == .left ? point.x >= width - resizeDepth : point.x <= resizeDepth
-                let exposedCornerY = point.y <= resizeSpan || point.y >= height - resizeSpan
-                return !(exposedSide || (exposedCornerY && exposedSide))
-            }
-            if point.x <= 10 || point.x >= width - 10 { return false }
-            return point.y <= resizeDepth
+            return DockResizeCursorResolver.handle(
+                at: point,
+                size: bounds.size,
+                edge: configuration.edge,
+                revealStrip: configuration.revealStrip
+            ) == nil
         }
     }
 }
