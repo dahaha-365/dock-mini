@@ -1,0 +1,560 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+final class AppEnvironment: ObservableObject {
+    @Published var configuration = DockConfiguration()
+    @Published private(set) var pinnedWindows: [PinnedWindow] = []
+    @Published private(set) var dragMonitorStatus: DragMonitorStatus = .stopped
+    @Published private(set) var isInputMonitoringAuthorized = false
+    @Published private(set) var isAccessibilityAuthorized = false
+    @Published private(set) var isScreenRecordingAuthorized = false
+    @Published private(set) var activationErrorMessage: String?
+    @Published private(set) var activationRequiresAccessibility = false
+    @Published private(set) var isPinnedPersistenceEnabled = false
+    @Published private(set) var pendingReattachmentCount = 0
+
+    let dockController: DockController
+    let permissionManager: PermissionManaging
+    private var settingsWindowController: SettingsWindowController?
+    private let windowDiscovery: WindowDiscoveryService
+    private let windowActivation: WindowActivationService
+    private let dragMonitor: WindowDragMonitor
+    private let windowCapture: WindowCaptureService
+    private let windowObservation: WindowObservationService
+    private let dockStore: DockStore
+    private let processIdentifier = Int32(ProcessInfo.processInfo.processIdentifier)
+    private var pinningWasRequested = false
+    private var previousApplicationToken: NSObjectProtocol?
+    private var previousFrontmostProcessIdentifier: Int32?
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: "dockMini.configuration"),
+           let savedConfiguration = try? JSONDecoder().decode(DockConfiguration.self, from: data) {
+            configuration = savedConfiguration.validated()
+        }
+        let permissionManager = PermissionManager()
+        self.permissionManager = permissionManager
+        self.dockController = DockController()
+        self.windowDiscovery = WindowDiscoveryService()
+        self.windowActivation = WindowActivationService(windowDiscovery: windowDiscovery)
+        self.dragMonitor = WindowDragMonitor()
+        self.windowCapture = WindowCaptureService()
+        self.windowObservation = WindowObservationService()
+        self.dockStore = DockStore()
+        previousFrontmostProcessIdentifier = NSWorkspace.shared.frontmostApplication.map { Int32($0.processIdentifier) }
+        previousApplicationToken = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  application.processIdentifier != ProcessInfo.processInfo.processIdentifier
+            else { return }
+            Task { @MainActor [weak self] in
+                self?.previousFrontmostProcessIdentifier = Int32(application.processIdentifier)
+            }
+        }
+        dockController.onConfigurationChange = { [weak self] configuration in
+            guard let self else { return }
+            self.configuration = configuration
+            if let data = try? JSONEncoder().encode(configuration) {
+                UserDefaults.standard.set(data, forKey: "dockMini.configuration")
+            }
+        }
+        self.isPinnedPersistenceEnabled = dockStore.isPersistenceEnabled
+        if dockStore.isPersistenceEnabled {
+            pinnedWindows = dockStore.items.map(PinnedWindow.init(restored:))
+            pendingReattachmentCount = pinnedWindows.count
+        }
+        dockController.onActivateWindow = { [weak self] window in
+            self?.activate(window)
+        }
+        dockController.onOpenAccessibilitySettings = { [weak self] in
+            self?.openAccessibilitySettings()
+        }
+        dockController.onPreviewWindow = { [weak self] window, onFrame in
+            self?.startPreview(for: window, onFrame: onFrame)
+        }
+        dockController.onCapturePinnedSnapshot = { [weak self] window, onFrame in
+            self?.capturePinnedSnapshot(for: window, onFrame: onFrame)
+        }
+        dockController.onStopPreview = { [weak self] in
+            guard let self else { return }
+            Task { await self.windowCapture.stopPreview() }
+        }
+        dockController.onOpenScreenRecordingSettings = { [weak self] in
+            self?.openScreenRecordingSettings()
+        }
+        dockController.onRetryWindow = { [weak self] window in
+            self?.retryPinnedWindow(id: window.id)
+        }
+        dockController.onRemoveWindow = { [weak self] window in
+            self?.removePinnedWindow(id: window.id)
+        }
+        dockController.onReorderWindows = { [weak self] from, to in
+            self?.reorderPinnedWindows(from: from, to: to)
+        }
+        dockController.onConfigurationChange = { [weak self] configuration in
+            guard let self else { return }
+            self.configuration = configuration
+            if let data = try? JSONEncoder().encode(configuration) {
+                UserDefaults.standard.set(data, forKey: "dockMini.configuration")
+            }
+        }
+        dockController.onChooseReattachment = { [weak self] window in
+            self?.beginReattachment(id: window.id)
+        }
+        dockController.apply(configuration)
+        dockController.updatePinnedWindows(pinnedWindows)
+    }
+
+    func updateConfiguration(_ newValue: DockConfiguration) {
+        let validated = newValue.validated()
+        configuration = validated
+        if let data = try? JSONEncoder().encode(validated) {
+            UserDefaults.standard.set(data, forKey: "dockMini.configuration")
+        }
+        dockController.apply(validated)
+        settingsWindowController?.refreshLocalizedTitle()
+    }
+
+    func showDockPanel() {
+        dockController.show()
+    }
+
+    func startDockPanel() {
+        dockController.start()
+        guard !pinningWasRequested else { return }
+        pinningWasRequested = true
+        refreshPermissionStatuses()
+        startWindowPinning()
+    }
+
+    func startWindowPinning() {
+        pinningWasRequested = true
+        guard permissionManager.inputMonitoringAuthorized() else {
+            dragMonitor.stop()
+            windowObservation.stop()
+            dragMonitorStatus = .inputMonitoringRequired
+            dockController.setPinningStatus(dragMonitorStatus)
+            return
+        }
+        guard permissionManager.accessibilityTrusted(prompt: false) else {
+            dragMonitor.stop()
+            windowObservation.stop()
+            dragMonitorStatus = .accessibilityDenied
+            dockController.setPinningStatus(dragMonitorStatus)
+            return
+        }
+        if dragMonitorStatus == .listening { return }
+        let started = dragMonitor.start(
+            candidateAtPoint: { [weak self] point in
+                guard let self else { return nil }
+                return self.windowDiscovery.candidate(at: point, excludingProcessID: self.processIdentifier)
+            },
+            isCurrent: { [weak self] candidate in
+                self?.windowDiscovery.isCurrent(candidate) ?? false
+            },
+            isDropTarget: { [weak self] point in
+                self?.dockController.windowDiscoveryBounds.contains(point) ?? false
+            },
+            onDragLocation: { [weak self] point in
+                self?.dockController.updateTargetDisplay(atCoreGraphicsPoint: point)
+            },
+            onDrop: { [weak self] candidate in
+                self?.pin(candidate) ?? .stale
+            },
+            onStatusChange: { [weak self] status in
+                self?.dragMonitorStatus = status
+                self?.dockController.setPinningStatus(status)
+            }
+        )
+        if !started, dragMonitorStatus == .stopped {
+            dragMonitorStatus = .eventTapUnavailable
+        }
+        if started {
+            windowObservation.start { [weak self] event in
+                self?.handleWindowLifecycle(event)
+            }
+        }
+    }
+
+    func refreshWindowPinningPermission() {
+        guard pinningWasRequested else { return }
+        startWindowPinning()
+    }
+
+    func refreshPermissionStatuses() {
+        isInputMonitoringAuthorized = permissionManager.inputMonitoringAuthorized()
+        isAccessibilityAuthorized = permissionManager.accessibilityTrusted(prompt: false)
+        isScreenRecordingAuthorized = permissionManager.screenRecordingAuthorized()
+    }
+
+    func requestInputMonitoringPermission() {
+        _ = permissionManager.requestInputMonitoringAccess()
+        refreshPermissionStatuses()
+        refreshWindowPinningPermission()
+    }
+
+    func requestAccessibilityPermission() {
+        _ = permissionManager.accessibilityTrusted(prompt: true)
+        refreshPermissionStatuses()
+        refreshWindowPinningPermission()
+    }
+
+    func requestScreenRecordingPermission() {
+        _ = permissionManager.requestScreenRecordingAccess()
+        refreshPermissionStatuses()
+    }
+
+    func openInputMonitoringSettings() {
+        permissionManager.openInputMonitoringSettings()
+    }
+
+    func openAccessibilitySettings() {
+        permissionManager.openAccessibilitySettings()
+    }
+
+    func openScreenRecordingSettings() {
+        permissionManager.openScreenRecordingSettings()
+    }
+
+    func applicationDidBecomeActive() {
+        guard pinningWasRequested else { return }
+        startWindowPinning()
+    }
+
+    func removePinnedWindow(id: UUID) {
+        pinnedWindows.removeAll { $0.id == id }
+        dockStore.remove(id: id)
+        updatePersistenceState()
+        dockController.updatePinnedWindows(pinnedWindows)
+        if pinnedWindows.isEmpty {
+            activationErrorMessage = nil
+            activationRequiresAccessibility = false
+            dockController.setActivationError(message: nil, requiresAccessibility: false)
+        }
+    }
+
+    func reorderPinnedWindows(from source: Int, to destination: Int) {
+        guard pinnedWindows.indices.contains(source),
+              pinnedWindows.indices.contains(destination),
+              source != destination
+        else { return }
+        pinnedWindows = PinnedWindowOrder.movingItem(in: pinnedWindows, from: source, to: destination)
+        syncPinnedPersistence()
+        dockController.updatePinnedWindows(pinnedWindows)
+    }
+
+    func addFrontmostWindow() {
+        Task { @MainActor in
+            guard permissionManager.accessibilityTrusted(prompt: false) else {
+                activationErrorMessage = localized(.activeWindowAccessibilityRequired)
+                activationRequiresAccessibility = true
+                dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: true)
+                return
+            }
+            guard let targetProcessIdentifier = previousFrontmostProcessIdentifier,
+                  let candidate = windowDiscovery.frontmostWindowCandidate(
+                    processIdentifier: targetProcessIdentifier,
+                    excludingProcessID: processIdentifier
+                  ) else {
+                activationErrorMessage = localized(.noActiveAppWindow)
+                dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+                return
+            }
+            let result = pin(candidate)
+            if result == .alreadyPinned {
+                activationErrorMessage = localized(.alreadyPinned)
+                dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+            } else if result == .stale {
+                activationErrorMessage = localized(.activeWindowChanged)
+                dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+            }
+        }
+    }
+
+    func setPinnedPersistenceEnabled(_ enabled: Bool) {
+        guard enabled != isPinnedPersistenceEnabled else { return }
+        if enabled {
+            dockStore.enable(with: pinnedWindows)
+            if pinnedWindows.isEmpty {
+                pinnedWindows = dockStore.items.map(PinnedWindow.init(restored:))
+            }
+        } else {
+            dockStore.disableAndClear()
+        }
+        updatePersistenceState()
+        dockController.updatePinnedWindows(pinnedWindows)
+    }
+
+    func clearSavedWindows() {
+        let alert = NSAlert()
+        alert.messageText = localized(.clearSavedWindowsTitle)
+        alert.informativeText = localized(.clearSavedWindowsMessage)
+        alert.addButton(withTitle: localized(.clearAll))
+        alert.addButton(withTitle: localized(.cancel))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        dockStore.clearAll()
+        pinnedWindows = []
+        dockController.updatePinnedWindows(pinnedWindows)
+        updatePersistenceState()
+    }
+
+    func beginReattachment(id: UUID) {
+        guard let savedWindow = pinnedWindows.first(where: { $0.id == id && $0.availability == .needsReattachment }) else { return }
+        Task { @MainActor in
+            do {
+                let candidates = try await windowDiscovery.allSessionWindowCandidates()
+                let eligible = WindowReattachmentResolver.candidates(
+                    for: PersistedPinnedWindow(window: savedWindow),
+                    among: candidates
+                )
+                guard !eligible.isEmpty else {
+                    activationErrorMessage = localized(.noCurrentWindows)
+                    dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+                    return
+                }
+                let savedItem = PersistedPinnedWindow(window: savedWindow)
+                guard let selectedCandidate = Self.chooseWindowCandidate(eligible, language: configuration.language) else { return }
+                guard WindowReattachmentResolver.canReattach(selectedCandidate, to: savedItem, among: candidates),
+                      windowDiscovery.isCurrent(selectedCandidate),
+                      !pinnedWindows.contains(where: {
+                        $0.id != savedWindow.id &&
+                            $0.runtimeWindowID == selectedCandidate.windowID &&
+                            $0.processIdentifier == selectedCandidate.processIdentifier &&
+                            $0.bundleIdentifier == selectedCandidate.bundleIdentifier
+                      }),
+                      let index = pinnedWindows.firstIndex(where: { $0.id == id })
+                else {
+                    activationErrorMessage = localized(.alreadyPinnedOrUnavailable)
+                    dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+                    return
+                }
+                pinnedWindows[index].reattach(to: selectedCandidate)
+                syncPinnedPersistence()
+                updatePersistenceState()
+                dockController.updatePinnedWindows(pinnedWindows)
+            } catch {
+                activationErrorMessage = localized(.listWindowsFailed)
+                activationRequiresAccessibility = false
+                dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+            }
+        }
+    }
+
+    func copyDiagnosticsWithConsent() {
+        let alert = NSAlert()
+        alert.messageText = localized(.copyDiagnosticsTitle)
+        alert.informativeText = localized(.copyDiagnosticsMessage)
+        alert.addButton(withTitle: localized(.copyDiagnosticsConfirm))
+        alert.addButton(withTitle: localized(.cancel))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let report = DiagnosticsReport.make(
+            windows: pinnedWindows,
+            operatingSystemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
+            applicationVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Development"
+        )
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(report.text, forType: .string)
+    }
+
+    func retryPinnedWindow(id: UUID) {
+        guard let index = pinnedWindows.firstIndex(where: { $0.id == id }) else { return }
+        let pinnedWindow = pinnedWindows[index]
+        guard let processIdentifier = pinnedWindow.processIdentifier,
+              windowDiscovery.isProcessRunning(processIdentifier),
+              windowDiscovery.isCurrent(WindowCandidate(
+                windowID: pinnedWindow.runtimeWindowID ?? 0,
+                processIdentifier: processIdentifier,
+                bundleIdentifier: pinnedWindow.bundleIdentifier,
+                title: pinnedWindow.title,
+                ownerName: nil,
+                bounds: pinnedWindow.bounds ?? .zero
+              ))
+        else {
+            activationErrorMessage = localized(.unavailableWindow)
+            dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+            return
+        }
+        pinnedWindows[index].availability = .available
+        activationErrorMessage = nil
+        dockController.updatePinnedWindows(pinnedWindows)
+    }
+
+    func activate(_ window: PinnedWindow) {
+        activationErrorMessage = nil
+        activationRequiresAccessibility = false
+        dockController.setActivationError(message: nil, requiresAccessibility: false)
+        Task { @MainActor in
+            do {
+                try await windowActivation.activate(window)
+            } catch WindowServiceError.accessibilityDenied {
+                let message = localized(.activationAccessibilityRequired)
+                activationErrorMessage = message
+                activationRequiresAccessibility = true
+                dockController.setActivationError(message: message, requiresAccessibility: true)
+            } catch {
+                let message = localized(.unavailableWindow)
+                activationErrorMessage = message
+                activationRequiresAccessibility = false
+                if let index = pinnedWindows.firstIndex(where: { $0.id == window.id }) {
+                    let processRunning = windowDiscovery.isProcessRunning(window.processIdentifier ?? -1)
+                    pinnedWindows[index].availability = PinnedWindowAvailabilityResolver.resolve(
+                        isProcessRunning: processRunning,
+                        isWindowCurrent: false
+                    )
+                    dockController.updatePinnedWindows(pinnedWindows)
+                }
+                dockController.setActivationError(message: message, requiresAccessibility: false)
+            }
+        }
+    }
+
+    func showSettings() {
+        if settingsWindowController == nil {
+            settingsWindowController = SettingsWindowController(environment: self)
+        }
+        settingsWindowController?.showSettings()
+    }
+
+    func shutdown() {
+        pinningWasRequested = false
+        dragMonitor.stop()
+        windowObservation.stop()
+        Task { await windowCapture.stopPreview() }
+        dockController.close()
+        settingsWindowController?.close()
+        settingsWindowController = nil
+        if let previousApplicationToken {
+            NSWorkspace.shared.notificationCenter.removeObserver(previousApplicationToken)
+            self.previousApplicationToken = nil
+        }
+    }
+
+    private func startPreview(for window: PinnedWindow, onFrame: @escaping (CGImage?) -> Void) {
+        Task { @MainActor in
+            do {
+                try await windowCapture.startPreview(for: window, onFrame: onFrame)
+            } catch {
+                onFrame(nil)
+            }
+        }
+    }
+
+    private func capturePinnedSnapshot(for window: PinnedWindow, onFrame: @escaping (CGImage?) -> Void) {
+        Task { @MainActor in
+            do {
+                onFrame(try await windowCapture.captureStill(for: window))
+            } catch {
+                onFrame(nil)
+            }
+        }
+    }
+
+    private func pin(_ candidate: WindowCandidate) -> WindowPinResult {
+        let result = WindowPinResultResolver.resolve(
+            candidate,
+            against: pinnedWindows,
+            isCurrent: windowDiscovery.isCurrent(candidate)
+        )
+        guard result == .pinned else { return result }
+        let pinnedWindow = PinnedWindow(candidate: candidate)
+        pinnedWindows.append(pinnedWindow)
+        syncPinnedPersistence()
+        updatePersistenceState()
+        dockController.updatePinnedWindows(pinnedWindows)
+        Task { @MainActor [weak self] in
+            guard let self,
+                  self.pinnedWindows.contains(where: { $0.id == pinnedWindow.id })
+            else { return }
+            let restoredPosition = self.windowDiscovery.restoreWindowPosition(candidate)
+            if !restoredPosition {
+                self.activationErrorMessage = self.localized(.restorePositionFailed)
+                self.dockController.setActivationError(message: self.activationErrorMessage, requiresAccessibility: false)
+            }
+            if self.configuration.previewMode == .pinnedSnapshot {
+                self.dockController.captureSnapshotForPinnedWindow(pinnedWindow)
+            }
+        }
+        return .pinned
+    }
+
+    private func handleWindowLifecycle(_ event: WindowLifecycleEvent) {
+        switch event {
+        case let .processTerminated(processIdentifier, _):
+            for index in pinnedWindows.indices where pinnedWindows[index].processIdentifier == processIdentifier {
+                pinnedWindows[index].availability = .ownerTerminated
+            }
+            if pinnedWindows.contains(where: { $0.processIdentifier == processIdentifier && $0.id == dockController.activePreviewWindowID }) {
+                dockController.stopActivePreview()
+            }
+        case let .workspaceChanged(processIdentifier, bundleIdentifier):
+            for index in pinnedWindows.indices {
+                guard WindowLifecycleRefreshPolicy.shouldRevalidate(
+                    pinnedProcessIdentifier: pinnedWindows[index].processIdentifier,
+                    pinnedBundleIdentifier: pinnedWindows[index].bundleIdentifier,
+                    eventProcessIdentifier: processIdentifier,
+                    eventBundleIdentifier: bundleIdentifier
+                )
+                else { continue }
+                guard let pid = pinnedWindows[index].processIdentifier,
+                      let windowID = pinnedWindows[index].runtimeWindowID
+                else { continue }
+                let candidate = WindowCandidate(
+                    windowID: windowID,
+                    processIdentifier: pid,
+                    bundleIdentifier: pinnedWindows[index].bundleIdentifier,
+                    title: pinnedWindows[index].title,
+                    ownerName: nil,
+                    bounds: pinnedWindows[index].bounds ?? .zero
+                )
+                pinnedWindows[index].availability = PinnedWindowAvailabilityResolver.resolve(
+                    isProcessRunning: windowDiscovery.isProcessRunning(pid),
+                    isWindowCurrent: windowDiscovery.isCurrent(candidate)
+                )
+                if pinnedWindows[index].availability != .available,
+                   pinnedWindows[index].id == dockController.activePreviewWindowID {
+                    dockController.stopActivePreview()
+                }
+            }
+        }
+        dockController.updatePinnedWindows(pinnedWindows)
+        updatePersistenceState()
+    }
+
+    private func syncPinnedPersistence() {
+        dockStore.replaceAll(with: pinnedWindows)
+    }
+
+    private func updatePersistenceState() {
+        isPinnedPersistenceEnabled = dockStore.isPersistenceEnabled
+        pendingReattachmentCount = pinnedWindows.filter { $0.availability == .needsReattachment }.count
+    }
+
+    private func localized(_ key: DockStrings.Key) -> String {
+        DockStrings.text(key, language: configuration.language)
+    }
+
+    private static func chooseWindowCandidate(_ candidates: [WindowCandidate], language: DockLanguage) -> WindowCandidate? {
+        guard !candidates.isEmpty else { return nil }
+        let alert = NSAlert()
+        alert.messageText = DockStrings.text(.chooseWindowTitle, language: language)
+        alert.informativeText = DockStrings.text(.chooseWindowMessage, language: language)
+        let selector = NSPopUpButton(frame: CGRect(x: 0, y: 0, width: 320, height: 26), pullsDown: false)
+        for (candidateIndex, candidate) in candidates.enumerated() {
+            let name = candidate.title.flatMap { $0.isEmpty ? nil : $0 } ?? DockStrings.text(.untitled, language: language)
+            let dimensions = "\(Int(candidate.bounds.width)) × \(Int(candidate.bounds.height))"
+            let number = String(format: DockStrings.text(.windowNumber, language: language), candidateIndex + 1)
+            selector.addItem(withTitle: "\(number) — \(name) — \(dimensions)")
+        }
+        alert.accessoryView = selector
+        alert.addButton(withTitle: DockStrings.text(.restoreSelectedWindow, language: language))
+        alert.addButton(withTitle: DockStrings.text(.cancel, language: language))
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let index = selector.indexOfSelectedItem
+        guard candidates.indices.contains(index) else { return nil }
+        return candidates[index]
+    }
+}

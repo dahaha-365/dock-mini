@@ -1,0 +1,5 @@
+# Human commits may use any clear message.
+# Codex commits must use: <type>(<scope>): <subject>
+# Example: fix(permissions): preserve signing identity
+# Codex commits also require the trailer: Agent: Codex
+# Every Codex commit must update CHANGELOG.md.

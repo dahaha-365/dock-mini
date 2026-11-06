@@ -1,0 +1,63 @@
+# Permissions and Privacy
+
+Dock Mini's Settings language selector changes app-owned interface text. macOS-owned permission dialogs and System Settings panes remain in the system's language.
+
+Dock Mini may require:
+
+## Accessibility
+
+Used by P2 to validate the foreign window under the drag origin against the owning PID, window bounds and optional title, and to match/raise a pinned window on click. Dock Mini checks this permission at launch but requests it only after the user selects Request in Settings. Explain the use in the app before requesting access. Check `AXIsProcessTrusted()` and treat `kAXErrorAPIDisabled`, unsupported attributes/actions, protected apps and other AX errors as a rejected candidate or unavailable window with a recoverable status.
+
+Settings displays the current Accessibility preflight result and offers separate bordered Request and Open Settings buttons. Request uses `AXIsProcessTrustedWithOptions` with the system prompt enabled. macOS controls whether and when it presents the prompt and may not repeat it after a prior decision; use Open Settings to grant or change access.
+
+## Input Monitoring / event monitoring
+
+P1 edge reveal uses an AppKit tracking area inside Dock Mini's own panel and does not install a global event tap. At launch, Dock Mini checks `CGPreflightListenEventAccess()` and starts P2 monitoring only if already authorized; it does not request Input Monitoring at launch. The Settings Request button activates Dock Mini and invokes `CGRequestListenEventAccess()`. Both APIs are available from macOS 10.15, within our macOS 13 minimum. Apple's SDK describes the request as potentially prompting, so macOS controls whether a dialog appears; a prior decision, app code identity, or OS policy may prevent another prompt. If the request returns without authorization, the app waits briefly for a possible system prompt and then opens the Input Monitoring pane unless access has become authorized. The separate Open Settings button remains an immediate recovery route. Input Monitoring and Accessibility are separate macOS privacy controls and cannot be combined into one OS dialog. Missing access keeps pinning off and shows a recoverable state; Input Monitoring preflight cannot distinguish pending approval from denial. On returning from Settings or app activation, Dock Mini checks authorization without reopening prompts. Event-tap callbacks enqueue events and return immediately; window discovery runs after callback delivery. If macOS disables the tap, reset the in-progress drag, show status, and allow the user to retry. Do not attempt to bypass TCC.
+
+Settings shows the current Input Monitoring preflight result. Its bordered Request button calls `CGRequestListenEventAccess()` directly, then opens the System Settings pane after a short delay if access remains unauthorized. This API does not guarantee either a prompt or automatic registration in the Input Monitoring list. If Dock Mini is absent, use Open Settings, then add the packaged `Dock Mini.app` with the pane's add (`+`) control; select the app bundle, not the inner executable or the SwiftPM process from `swift run`. Settings refreshes the displayed status when opened and when the app becomes active. An unauthorized status does not distinguish a first-time decision from denial or authorization granted to a different app code identity.
+
+Privacy permissions are tied to an app's code identity and, depending on the permission, its bundle/path identity. `scripts/package-app.sh` signs the bundle using the `CFBundleIdentifier` from its Info.plist. It selects the valid `Dock Mini Local Signing` identity automatically when present; `CODE_SIGN_IDENTITY` overrides automatic selection. If no matching local identity exists, it falls back to ad-hoc signing, whose changing executable hash may cause macOS to treat rebuilt copies as different apps. Removing an old entry is only needed when stale identities have accumulated; it is not the way to make future grants persistent.
+
+For repeatable development, keep using the same valid signing identity, bundle identifier `com.dockmini.app`, and packaged app path, and launch `dist/Dock Mini.app` rather than the SwiftPM executable. Check identities with `security find-identity -v -p codesigning`; pass an exact identity name through `CODE_SIGN_IDENTITY` to override automatic selection. Do not change the signing identity or bundle identifier after granting access unless you are prepared to authorize that new identity. Never copy or migrate TCC database entries manually.
+
+## Screen & System Audio Recording / Screen Recording
+
+ScreenCaptureKit may require Screen Recording permission to capture another app's window. Pin-time snapshot mode is the default and takes one still after a window is pinned; live mode starts capture only while a pinned item is hovered. Do not treat successful shareable-content enumeration as proof that capture permission is granted. Capture failures can also mean that the window closed, is protected, or is unsupported, so show a generic unavailable state and offer Screen Recording settings without asserting that permission was denied. Frame pixels and pin-time stills remain transient in memory; stills are discarded on removal, preview-mode changes or app termination.
+
+Settings reports `CGPreflightScreenCaptureAccess()` and offers separate bordered Request and Open Settings buttons; Request calls `CGRequestScreenCaptureAccess()`. These public APIs are available from macOS 10.15. A denied Screen Recording request is not necessarily shown again by macOS; the user may need to enable Dock Mini in System Settings. The preflight result reports process authorization only and does not guarantee capture of a particular protected or unsupported window.
+
+## Data handling
+
+- Saved entries are disabled by default. When enabled, the local versioned store contains only an item UUID, bundle identifier, display label and creation date; it excludes window titles, bounds, PID, CGWindowID, AX objects and screenshots.
+- On relaunch, saved entries are unresolved. The user must choose the exact current window; same-title matching is never automatic. Legacy saved records migrate only safe fields and legacy titles are discarded.
+- Disabling saved entries clears the saved store. “Clear Saved Windows” requires confirmation and clears both current dock items and saved entries.
+- Diagnostics are copied only after explicit confirmation and contain OS/app versions and bounded state counts, not bundle identifiers, titles or content.
+- Window pixels are transient and used only for the visible preview.
+- Pin-time snapshots use `SCScreenshotManager.captureImage(contentFilter:configuration:completionHandler:)`, available from macOS 14.0 (current SDK declaration); the feature is unavailable on macOS 13 and reports a generic preview failure. No screenshot file is created.
+- Do not upload, analyze remotely, or persist captured window contents.
+- Do not log window contents or sensitive titles.
+- Provide a clear way to remove pinned items and clear local data.
+
+## Failure behavior
+
+Permission denial must not crash the app. Explain which feature is unavailable and provide a direct route to the relevant macOS Settings pane where supported.
+
+## P2 opt-in verification
+
+Cross-process pinning and permission recovery are manual tests on physical Apple Silicon macOS. Follow `docs/manual-tests/p2-window-pinning.md`; CI must not request either permission.
+
+## P3 opt-in verification
+
+Cross-process window capture, first-use Screen Recording authorization, protected-window behavior, and stopping on exit/quit require physical Apple Silicon verification. Follow `docs/manual-tests/p3-window-preview.md`; CI must not request permission or persist captured content.
+
+## P4 opt-in verification
+
+Drag monitoring starts automatically when permissions are already authorized or after the first system request succeeds. P4 does not broaden permissions or intercept system gestures: the session event tap is listen-only. Verify permission revocation and display/Space lifecycle using `docs/manual-tests/p4-window-reliability.md`.
+
+## P5 opt-in verification
+
+Saved entries introduce no additional macOS permission. Verify opt-in defaults, restart and explicit reattachment, migration, clear/disable semantics, and consent-gated diagnostics using `docs/manual-tests/p5-saved-windows.md`. Cross-process window resolution still requires physical Apple Silicon macOS; automated tests must not depend on TCC permissions.
+
+## P6 opt-in verification
+
+Pin-time snapshots use the existing user-authorized ScreenCaptureKit boundary and add no permission bypass or persistent screenshot storage. Restoring original window position uses the existing Accessibility grant and may be refused by target applications. Verify the UI and API failure behavior using `docs/manual-tests/p6-panel-window-actions.md`.

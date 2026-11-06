@@ -1,0 +1,192 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @EnvironmentObject private var environment: AppEnvironment
+
+    var body: some View {
+        Form {
+            Section(t(.language)) {
+                Picker(t(.language), selection: Binding(
+                    get: { environment.configuration.language },
+                    set: { language in
+                        var next = environment.configuration
+                        next.language = language
+                        environment.updateConfiguration(next)
+                    }
+                )) {
+                    ForEach(DockLanguage.allCases) { language in
+                        Text(language.displayName).tag(language)
+                    }
+                }
+            }
+
+            Section(t(.position)) {
+                Picker(t(.dockEdge), selection: Binding(
+                    get: { environment.configuration.edge },
+                    set: { edge in
+                        var next = environment.configuration
+                        next.edge = edge
+                        environment.updateConfiguration(next)
+                    }
+                )) {
+                    Text(t(.left)).tag(DockEdge.left)
+                    Text(t(.right)).tag(DockEdge.right)
+                    Text(t(.bottom)).tag(DockEdge.bottom)
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section(t(.size)) {
+                slider(t(.dockLength), keyPath: \.dockLength, range: DockConfiguration.dockLengthRange, unit: "pt")
+                slider(t(.thickness), keyPath: \.thickness, range: DockConfiguration.thicknessRange, unit: "pt")
+                slider(t(.itemSpacing), keyPath: \.itemSpacing, range: DockConfiguration.itemSpacingRange, unit: "pt")
+                Text(t(.resizeHelp))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section(t(.behavior)) {
+                Toggle(t(.showWindowTitles), isOn: Binding(
+                    get: { environment.configuration.showsWindowTitles },
+                    set: { showsTitles in
+                        var next = environment.configuration
+                        next.showsWindowTitles = showsTitles
+                        environment.updateConfiguration(next)
+                    }
+                ))
+                Picker(t(.windowPreview), selection: Binding(
+                    get: { environment.configuration.previewMode },
+                    set: { mode in
+                        var next = environment.configuration
+                        next.previewMode = mode
+                        environment.updateConfiguration(next)
+                    }
+                )) {
+                    Text(t(.livePreview)).tag(WindowPreviewMode.live)
+                    Text(t(.captureWhenPinned)).tag(WindowPreviewMode.pinnedSnapshot)
+                }
+                Text(t(.snapshotHelp))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle(t(.automaticallyHide), isOn: Binding(
+                    get: { environment.configuration.autoHide },
+                    set: { autoHide in
+                        var next = environment.configuration
+                        next.autoHide = autoHide
+                        environment.updateConfiguration(next)
+                    }
+                ))
+                slider(t(.revealStrip), keyPath: \.revealStrip, range: DockConfiguration.revealStripRange, unit: "pt")
+                slider(t(.hideDelay), keyPath: \.hideDelay, range: DockConfiguration.hideDelayRange, unit: "s")
+            }
+
+            Section(t(.windowPinning)) {
+                Text(environment.dragMonitorStatus.localizedMessage(language: environment.configuration.language))
+                    .foregroundStyle(.secondary)
+                Text(t(.permissionPromptHelp))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                permissionRow(
+                    t(.inputMonitoring),
+                    isAuthorized: environment.isInputMonitoringAuthorized,
+                    request: environment.requestInputMonitoringPermission,
+                    openSettings: environment.openInputMonitoringSettings
+                )
+                permissionRow(
+                    t(.accessibility),
+                    isAuthorized: environment.isAccessibilityAuthorized,
+                    request: environment.requestAccessibilityPermission,
+                    openSettings: environment.openAccessibilitySettings
+                )
+                permissionRow(
+                    t(.screenRecording),
+                    isAuthorized: environment.isScreenRecordingAuthorized,
+                    request: environment.requestScreenRecordingPermission,
+                    openSettings: environment.openScreenRecordingSettings
+                )
+                Button(t(.refreshStatus)) {
+                    environment.refreshPermissionStatuses()
+                    environment.refreshWindowPinningPermission()
+                }
+            }
+
+            Section(t(.savedWindows)) {
+                Toggle(t(.restoreSavedWindows), isOn: Binding(
+                    get: { environment.isPinnedPersistenceEnabled },
+                    set: { environment.setPinnedPersistenceEnabled($0) }
+                ))
+                Text(t(.savedWindowsHelp))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button(t(.clearSavedWindows)) {
+                    environment.clearSavedWindows()
+                }
+                Button(t(.copyDiagnostics)) {
+                    environment.copyDiagnosticsWithConsent()
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 560, height: 680)
+        .padding()
+        .onAppear {
+            environment.refreshPermissionStatuses()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            environment.refreshPermissionStatuses()
+        }
+    }
+
+    private func permissionRow(
+        _ title: String,
+        isAuthorized: Bool,
+        request: @escaping () -> Void,
+        openSettings: @escaping () -> Void
+    ) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Label(isAuthorized ? t(.authorized) : t(.notAuthorized), systemImage: isAuthorized ? "checkmark.circle.fill" : "xmark.circle")
+                .foregroundStyle(isAuthorized ? .green : .secondary)
+            Button(t(.request)) { request() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            Button(t(.openSettings)) { openSettings() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        }
+    }
+
+    private func slider(
+        _ title: String,
+        keyPath: WritableKeyPath<DockConfiguration, Double>,
+        range: ClosedRange<Double>,
+        unit: String
+    ) -> some View {
+        HStack {
+            Text(title)
+            Slider(
+                value: Binding(
+                    get: { environment.configuration[keyPath: keyPath] },
+                    set: { value in
+                        var next = environment.configuration
+                        next[keyPath: keyPath] = value
+                        environment.updateConfiguration(next)
+                    }
+                ),
+                in: range
+            )
+            Text(valueLabel(environment.configuration[keyPath: keyPath], unit: unit))
+                .monospacedDigit()
+                .frame(width: 62, alignment: .trailing)
+        }
+    }
+
+    private func valueLabel(_ value: Double, unit: String) -> String {
+        unit == "s" ? String(format: "%.1f s", value) : "\(Int(value)) \(unit)"
+    }
+
+    private func t(_ key: DockStrings.Key) -> String {
+        DockStrings.text(key, language: environment.configuration.language)
+    }
+}

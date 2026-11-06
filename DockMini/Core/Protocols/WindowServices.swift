@@ -1,0 +1,57 @@
+import Foundation
+import CoreGraphics
+
+@MainActor
+protocol WindowDiscovering {
+    func visibleWindowCandidates() async throws -> [WindowCandidate]
+    func allSessionWindowCandidates() async throws -> [WindowCandidate]
+    func candidate(at point: CGPoint, excludingProcessID: Int32) -> WindowCandidate?
+    func isCurrent(_ candidate: WindowCandidate) -> Bool
+    func restoreWindowPosition(_ candidate: WindowCandidate) -> Bool
+}
+
+@MainActor
+protocol WindowActivating {
+    func activate(_ window: PinnedWindow) async throws
+}
+
+@MainActor
+protocol WindowObserving {
+    func start(onChange: @escaping (WindowLifecycleEvent) -> Void)
+    func stop()
+}
+
+@MainActor
+protocol WindowCapturing {
+    func captureStill(for window: PinnedWindow) async throws -> CGImage
+    func startPreview(
+        for window: PinnedWindow,
+        onFrame: @escaping (CGImage?) -> Void
+    ) async throws
+    func stopPreview() async
+}
+
+@MainActor
+protocol WindowDragMonitoring {
+    func start(
+        candidateAtPoint: @escaping (CGPoint) -> WindowCandidate?,
+        isCurrent: @escaping (WindowCandidate) -> Bool,
+        isDropTarget: @escaping (CGPoint) -> Bool,
+        onDragLocation: @escaping (CGPoint) -> Void,
+        onDrop: @escaping (WindowCandidate) -> WindowPinResult,
+        onStatusChange: @escaping (DragMonitorStatus) -> Void
+    ) -> Bool
+    func stop()
+}
+
+@MainActor
+protocol PermissionManaging {
+    func accessibilityTrusted(prompt: Bool) -> Bool
+    func openAccessibilitySettings()
+    func inputMonitoringAuthorized() -> Bool
+    func requestInputMonitoringAccess() -> Bool
+    func openInputMonitoringSettings()
+    func screenRecordingAuthorized() -> Bool
+    func requestScreenRecordingAccess() -> Bool
+    func openScreenRecordingSettings()
+}

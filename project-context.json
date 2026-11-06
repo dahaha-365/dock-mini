@@ -1,0 +1,22 @@
+{
+  "name": "Dock Mini",
+  "platform": "macOS",
+  "architectures": [
+    "arm64"
+  ],
+  "minimum_macos": "13.0",
+  "language": "Swift",
+  "ui": [
+    "SwiftUI",
+    "AppKit"
+  ],
+  "website": [
+    "Nuxt 4",
+    "Nuxt UI 4",
+    "Nuxt Content"
+  ],
+  "agent_entrypoint": "AGENTS.md",
+  "requirements": "docs/product-requirements.md",
+  "architecture": "docs/architecture.md",
+  "status": "docs/implementation-status.md"
+}

@@ -1,0 +1,306 @@
+import Foundation
+
+enum DockLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
+    case simplifiedChinese = "zh-Hans"
+    case englishUS = "en-US"
+    case french = "fr"
+    case german = "de"
+    case spanish = "es"
+    case japanese = "ja"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .simplifiedChinese: "简体中文"
+        case .englishUS: "English (US)"
+        case .french: "Français"
+        case .german: "Deutsch"
+        case .spanish: "Español"
+        case .japanese: "日本語"
+        }
+    }
+}
+
+enum DockStrings {
+    static func text(_ key: Key, language: DockLanguage) -> String {
+        supplementalTranslations[language]?[key]
+            ?? translations[language]?[key]
+            ?? supplementalTranslations[.englishUS]?[key]
+            ?? translations[.englishUS]?[key]
+            ?? key.rawValue
+    }
+
+    static func missingKeys(for language: DockLanguage) -> [Key] {
+        Key.allCases.filter {
+            translations[language]?[$0] == nil && supplementalTranslations[language]?[$0] == nil
+        }
+    }
+
+    enum Key: String, CaseIterable {
+        case settingsTitle
+        case position
+        case dockEdge
+        case left
+        case right
+        case bottom
+        case size
+        case dockLength
+        case thickness
+        case itemSpacing
+        case resizeHelp
+        case behavior
+        case showWindowTitles
+        case windowPreview
+        case livePreview
+        case captureWhenPinned
+        case snapshotHelp
+        case automaticallyHide
+        case revealStrip
+        case hideDelay
+        case windowPinning
+        case permissionHelp
+        case inputMonitoring
+        case accessibility
+        case screenRecording
+        case authorized
+        case notAuthorized
+        case request
+        case openSettings
+        case refreshStatus
+        case savedWindows
+        case restoreSavedWindows
+        case savedWindowsHelp
+        case clearSavedWindows
+        case copyDiagnostics
+        case language
+        case dockMini
+        case activateWindow
+        case removeFromDock
+        case tryAgain
+        case appClosed
+        case remove
+        case chooseWindow
+        case accessibilitySettings
+        case addActiveWindow
+        case noPinnedWindows
+        case pinnedWindows
+        case showDockPanel
+        case checkPermissionRetry
+        case settings
+        case quit
+        case loadingPreview
+        case previewUnavailable
+        case screenRecordingSettings
+        case pinningOff
+        case readyToPin
+        case allowInputMonitoring
+        case allowAccessibility
+        case mouseMonitoringUnavailable
+        case mouseMonitoringDisabled
+        case windowNotPinned
+        case windowNoLongerAvailable
+        case windowAlreadyPinned
+        case dropInsideDock
+        case previewUnavailableStatus
+        case permissionAuthorized
+        case permissionNotAuthorized
+        case capturingPreview
+        case snapshotRequiresMacOS14
+        case activeWindowAccessibilityRequired
+        case noActiveAppWindow
+        case alreadyPinned
+        case activeWindowChanged
+        case clearSavedWindowsTitle
+        case clearSavedWindowsMessage
+        case clearAll
+        case cancel
+        case noCurrentWindows
+        case alreadyPinnedOrUnavailable
+        case listWindowsFailed
+        case copyDiagnosticsTitle
+        case copyDiagnosticsMessage
+        case copyDiagnosticsConfirm
+        case unavailableWindow
+        case activationAccessibilityRequired
+        case restorePositionFailed
+        case chooseWindowTitle
+        case chooseWindowMessage
+        case untitled
+        case windowNumber
+        case restoreSelectedWindow
+        case permissionPromptHelp
+    }
+
+    private static let translations: [DockLanguage: [Key: String]] = [
+        .englishUS: [
+            .settingsTitle: "Dock Mini Settings", .position: "Position", .dockEdge: "Dock edge", .left: "Left", .right: "Right", .bottom: "Bottom",
+            .size: "Size", .dockLength: "Dock length", .thickness: "Thickness", .itemSpacing: "Item spacing", .resizeHelp: "Drag the panel edges to resize; icons scale with panel thickness.",
+            .behavior: "Behavior", .showWindowTitles: "Show window titles", .windowPreview: "Window preview", .livePreview: "Live preview", .captureWhenPinned: "Capture when pinned",
+            .snapshotHelp: "A still image is captured when a window is pinned and kept in memory only. Screen Recording permission may be required. This mode requires macOS 14 or later.",
+            .automaticallyHide: "Automatically hide", .revealStrip: "Reveal strip", .hideDelay: "Hide delay", .windowPinning: "Window pinning",
+            .permissionHelp: "If Dock Mini is missing from Input Monitoring, open Settings, click +, and add the packaged Dock Mini.app from Applications. Do not authorize the SwiftPM executable.", .inputMonitoring: "Input Monitoring", .accessibility: "Accessibility", .screenRecording: "Screen Recording",
+            .authorized: "Authorized", .notAuthorized: "Not Authorized", .request: "Request", .openSettings: "Open Settings", .refreshStatus: "Refresh Status",
+            .savedWindows: "Saved windows", .restoreSavedWindows: "Restore saved window entries on launch", .savedWindowsHelp: "Window identity and titles are not saved. Choose the exact window again after relaunch.",
+            .clearSavedWindows: "Clear Saved Windows", .copyDiagnostics: "Copy Diagnostics…", .language: "Language", .dockMini: "Dock Mini", .activateWindow: "Activate window",
+            .removeFromDock: "Remove from Dock Mini", .tryAgain: "Try Again", .appClosed: "App closed", .remove: "Remove", .chooseWindow: "Choose Window…", .accessibilitySettings: "Accessibility Settings…",
+            .addActiveWindow: "Add Active Window", .noPinnedWindows: "No pinned windows", .pinnedWindows: "Pinned Windows", .showDockPanel: "Show Dock Panel", .checkPermissionRetry: "Check Permission & Retry",
+            .settings: "Settings…", .quit: "Quit Dock Mini", .loadingPreview: "Loading Preview…", .previewUnavailable: "Preview Unavailable", .screenRecordingSettings: "Screen Recording Settings…",
+            .pinningOff: "Window pinning is off", .readyToPin: "Ready to pin windows", .allowInputMonitoring: "Allow Dock Mini in Input Monitoring settings, then check permission and retry.",
+            .allowAccessibility: "Allow Dock Mini in Accessibility settings, then check permission and retry.", .mouseMonitoringUnavailable: "Mouse monitoring could not start", .mouseMonitoringDisabled: "Mouse monitoring was disabled by macOS",
+            .windowNotPinned: "Window not pinned. Dock Mini couldn't match the dragged window to an app window. Try dragging its title bar.", .windowNoLongerAvailable: "The dragged window changed or closed before drop. Try again.",
+            .windowAlreadyPinned: "This window is already pinned.", .dropInsideDock: "Drop the window inside Dock Mini to pin it.", .previewUnavailableStatus: "Preview unavailable. Check Screen Recording settings or try another window.",
+            .permissionAuthorized: "Authorized", .permissionNotAuthorized: "Not Authorized", .capturingPreview: "Capturing Preview…", .snapshotRequiresMacOS14: "Still previews require macOS 14 or later."
+        ],
+        .simplifiedChinese: [
+            .settingsTitle: "Dock Mini 设置", .position: "位置", .dockEdge: "面板边缘", .left: "左侧", .right: "右侧", .bottom: "底部", .size: "尺寸", .dockLength: "面板长度", .thickness: "面板厚度", .itemSpacing: "项目间距", .resizeHelp: "拖动面板边缘调整大小；图标会随面板厚度缩放。", .behavior: "行为", .showWindowTitles: "显示窗口标题", .windowPreview: "窗口预览", .livePreview: "实时预览", .captureWhenPinned: "固定时截图", .snapshotHelp: "固定窗口时截取静态图像，仅保留在内存中。可能需要屏幕录制权限。此模式需要 macOS 14 或更高版本。", .automaticallyHide: "自动隐藏", .revealStrip: "露出区域", .hideDelay: "隐藏延迟", .windowPinning: "固定窗口", .permissionHelp: "如果输入监控列表中没有 Dock Mini，请打开设置，点“+”，从“应用程序”添加已打包的 Dock Mini.app。不要选择 swift run 启动的可执行文件。", .inputMonitoring: "输入监控", .accessibility: "辅助功能", .screenRecording: "屏幕录制", .authorized: "已授权", .notAuthorized: "未授权", .request: "申请", .openSettings: "打开设置", .refreshStatus: "刷新状态", .savedWindows: "已保存窗口", .restoreSavedWindows: "启动时恢复已保存窗口", .savedWindowsHelp: "不会保存窗口身份和标题。重新启动后请重新选择准确窗口。", .clearSavedWindows: "清除已保存窗口", .copyDiagnostics: "复制诊断信息…", .language: "语言", .dockMini: "Dock Mini", .activateWindow: "激活窗口", .removeFromDock: "从 Dock Mini 移除", .tryAgain: "重试", .appClosed: "应用已关闭", .remove: "移除", .chooseWindow: "选择窗口…", .accessibilitySettings: "辅助功能设置…", .addActiveWindow: "添加当前窗口", .noPinnedWindows: "没有固定的窗口", .pinnedWindows: "已固定窗口", .showDockPanel: "显示 Dock 面板", .checkPermissionRetry: "检查权限并重试", .settings: "设置…", .quit: "退出 Dock Mini", .loadingPreview: "正在加载预览…", .previewUnavailable: "预览不可用", .screenRecordingSettings: "屏幕录制设置…", .pinningOff: "窗口固定已关闭", .readyToPin: "可以固定窗口", .allowInputMonitoring: "请在输入监控设置中允许 Dock Mini，然后检查权限并重试。", .allowAccessibility: "请在辅助功能设置中允许 Dock Mini，然后检查权限并重试。", .mouseMonitoringUnavailable: "无法启动鼠标监控", .mouseMonitoringDisabled: "鼠标监控已被 macOS 停用", .windowNotPinned: "未能固定窗口。Dock Mini 无法匹配拖动的窗口，请尝试拖动窗口标题栏。", .windowNoLongerAvailable: "窗口在放下前已更改或关闭，请重试。", .windowAlreadyPinned: "此窗口已固定。", .dropInsideDock: "请将窗口放入 Dock Mini 面板以固定。", .previewUnavailableStatus: "预览不可用。请检查屏幕录制设置或尝试其他窗口。", .permissionAuthorized: "已授权", .permissionNotAuthorized: "未授权", .capturingPreview: "正在截取预览…", .snapshotRequiresMacOS14: "静态预览需要 macOS 14 或更高版本。"
+        ],
+        .french: [
+            .settingsTitle: "Réglages Dock Mini", .position: "Position", .dockEdge: "Bord du dock", .left: "Gauche", .right: "Droite", .bottom: "Bas", .size: "Taille", .dockLength: "Longueur du dock", .thickness: "Épaisseur", .itemSpacing: "Espacement", .resizeHelp: "Faites glisser les bords pour redimensionner ; les icônes s’adaptent.", .behavior: "Comportement", .showWindowTitles: "Afficher les titres des fenêtres", .windowPreview: "Aperçu des fenêtres", .livePreview: "Aperçu en direct", .captureWhenPinned: "Capture à l’épinglage", .snapshotHelp: "Une image est capturée à l’épinglage et conservée en mémoire. L’autorisation d’enregistrement de l’écran peut être nécessaire (macOS 14 ou ultérieur).", .automaticallyHide: "Masquer automatiquement", .revealStrip: "Bande de révélation", .hideDelay: "Délai de masquage", .windowPinning: "Épinglage des fenêtres", .permissionHelp: "Demander lance l’autorisation système si disponible. Après un refus, utilisez Ouvrir les réglages.", .inputMonitoring: "Surveillance de la saisie", .accessibility: "Accessibilité", .screenRecording: "Enregistrement de l’écran", .authorized: "Autorisé", .notAuthorized: "Non autorisé", .request: "Demander", .openSettings: "Ouvrir les réglages", .refreshStatus: "Actualiser l’état", .savedWindows: "Fenêtres enregistrées", .restoreSavedWindows: "Restaurer au lancement", .savedWindowsHelp: "L’identité et les titres ne sont pas enregistrés. Choisissez à nouveau la fenêtre exacte après le redémarrage.", .clearSavedWindows: "Effacer les fenêtres", .copyDiagnostics: "Copier les diagnostics…", .language: "Langue", .dockMini: "Dock Mini", .activateWindow: "Activer la fenêtre", .removeFromDock: "Retirer de Dock Mini", .tryAgain: "Réessayer", .appClosed: "App fermée", .remove: "Retirer", .chooseWindow: "Choisir une fenêtre…", .accessibilitySettings: "Réglages Accessibilité…", .addActiveWindow: "Ajouter la fenêtre active", .noPinnedWindows: "Aucune fenêtre épinglée", .pinnedWindows: "Fenêtres épinglées", .showDockPanel: "Afficher le panneau", .checkPermissionRetry: "Vérifier et réessayer", .settings: "Réglages…", .quit: "Quitter Dock Mini", .loadingPreview: "Chargement de l’aperçu…", .previewUnavailable: "Aperçu indisponible", .screenRecordingSettings: "Réglages d’enregistrement…", .pinningOff: "Épinglage désactivé", .readyToPin: "Prêt à épingler", .allowInputMonitoring: "Autorisez Dock Mini dans Surveillance de la saisie, puis réessayez.", .allowAccessibility: "Autorisez Dock Mini dans Accessibilité, puis réessayez.", .mouseMonitoringUnavailable: "Impossible de démarrer la surveillance", .mouseMonitoringDisabled: "Surveillance désactivée par macOS", .windowNotPinned: "Fenêtre non épinglée. Faites glisser sa barre de titre.", .windowNoLongerAvailable: "La fenêtre a changé ou s’est fermée. Réessayez.", .windowAlreadyPinned: "Cette fenêtre est déjà épinglée.", .dropInsideDock: "Déposez la fenêtre dans Dock Mini pour l’épingler.", .previewUnavailableStatus: "Aperçu indisponible. Vérifiez l’enregistrement de l’écran ou essayez une autre fenêtre.", .permissionAuthorized: "Autorisé", .permissionNotAuthorized: "Non autorisé", .capturingPreview: "Capture de l’aperçu…", .snapshotRequiresMacOS14: "Les aperçus fixes nécessitent macOS 14 ou ultérieur."
+        ],
+        .german: [
+            .settingsTitle: "Dock Mini Einstellungen", .position: "Position", .dockEdge: "Dock-Kante", .left: "Links", .right: "Rechts", .bottom: "Unten", .size: "Größe", .dockLength: "Dock-Länge", .thickness: "Dicke", .itemSpacing: "Elementabstand", .resizeHelp: "Ziehe die Kanten zum Ändern der Größe; Symbole passen sich an.", .behavior: "Verhalten", .showWindowTitles: "Fenstertitel anzeigen", .windowPreview: "Fenstervorschau", .livePreview: "Live-Vorschau", .captureWhenPinned: "Beim Anheften aufnehmen", .snapshotHelp: "Beim Anheften wird ein Bild aufgenommen und nur im Speicher gehalten. Bildschirmaufnahme kann erforderlich sein (macOS 14 oder neuer).", .automaticallyHide: "Automatisch ausblenden", .revealStrip: "Einblandleiste", .hideDelay: "Ausblendverzögerung", .windowPinning: "Fenster anheften", .permissionHelp: "Anfordern startet den Systemdialog, sofern verfügbar. Nach einer Ablehnung öffne die Einstellungen.", .inputMonitoring: "Eingabeüberwachung", .accessibility: "Bedienungshilfen", .screenRecording: "Bildschirmaufnahme", .authorized: "Autorisert", .notAuthorized: "Nicht autorisiert", .request: "Anfordern", .openSettings: "Einstellungen öffnen", .refreshStatus: "Status aktualisieren", .savedWindows: "Gespeicherte Fenster", .restoreSavedWindows: "Beim Start wiederherstellen", .savedWindowsHelp: "Fensteridentität und Titel werden nicht gespeichert. Wähle nach dem Neustart erneut das genaue Fenster.", .clearSavedWindows: "Gespeicherte Fenster löschen", .copyDiagnostics: "Diagnose kopieren…", .language: "Sprache", .dockMini: "Dock Mini", .activateWindow: "Fenster aktivieren", .removeFromDock: "Aus Dock Mini entfernen", .tryAgain: "Erneut versuchen", .appClosed: "App geschlossen", .remove: "Entfernen", .chooseWindow: "Fenster auswählen…", .accessibilitySettings: "Bedienungshilfen…", .addActiveWindow: "Aktives Fenster hinzufügen", .noPinnedWindows: "Keine angehefteten Fenster", .pinnedWindows: "Angeheftete Fenster", .showDockPanel: "Dock-Panel anzeigen", .checkPermissionRetry: "Berechtigung prüfen und erneut versuchen", .settings: "Einstellungen…", .quit: "Dock Mini beenden", .loadingPreview: "Vorschau wird geladen…", .previewUnavailable: "Vorschau nicht verfügbar", .screenRecordingSettings: "Bildschirmaufnahme-Einstellungen…", .pinningOff: "Anheften ist deaktiviert", .readyToPin: "Bereit zum Anheften", .allowInputMonitoring: "Erlaube Dock Mini in der Eingabeüberwachung und versuche es erneut.", .allowAccessibility: "Erlaube Dock Mini in den Bedienungshilfen und versuche es erneut.", .mouseMonitoringUnavailable: "Mausüberwachung konnte nicht starten", .mouseMonitoringDisabled: "Mausüberwachung wurde von macOS deaktiviert", .windowNotPinned: "Fenster nicht angeheftet. Ziehe die Titelleiste.", .windowNoLongerAvailable: "Das Fenster wurde geändert oder geschlossen. Erneut versuchen.", .windowAlreadyPinned: "Dieses Fenster ist bereits angeheftet.", .dropInsideDock: "Ziehe das Fenster zum Anheften in Dock Mini.", .previewUnavailableStatus: "Vorschau nicht verfügbar. Prüfe die Bildschirmaufnahme oder versuche ein anderes Fenster.", .permissionAuthorized: "Autorisiert", .permissionNotAuthorized: "Nicht autorisiert", .capturingPreview: "Vorschau wird aufgenommen…", .snapshotRequiresMacOS14: "Standbildvorschauen erfordern macOS 14 oder neuer."
+        ],
+        .spanish: [
+            .settingsTitle: "Ajustes de Dock Mini", .position: "Posición", .dockEdge: "Borde del dock", .left: "Izquierda", .right: "Derecha", .bottom: "Abajo", .size: "Tamaño", .dockLength: "Longitud del dock", .thickness: "Grosor", .itemSpacing: "Espaciado", .resizeHelp: "Arrastra los bordes para cambiar el tamaño; los iconos se adaptan.", .behavior: "Comportamiento", .showWindowTitles: "Mostrar títulos de ventanas", .windowPreview: "Vista previa", .livePreview: "Vista en directo", .captureWhenPinned: "Capturar al fijar", .snapshotHelp: "Se captura una imagen al fijar la ventana y solo se conserva en memoria. Puede requerir permiso de grabación de pantalla (macOS 14 o posterior).", .automaticallyHide: "Ocultar automáticamente", .revealStrip: "Franja visible", .hideDelay: "Retardo de ocultación", .windowPinning: "Fijación de ventanas", .permissionHelp: "Solicitar abre el flujo del sistema cuando está disponible. Si se denegó el acceso, abre Ajustes.", .inputMonitoring: "Supervisión de entrada", .accessibility: "Accesibilidad", .screenRecording: "Grabación de pantalla", .authorized: "Autorizado", .notAuthorized: "No autorizado", .request: "Solicitar", .openSettings: "Abrir Ajustes", .refreshStatus: "Actualizar estado", .savedWindows: "Ventanas guardadas", .restoreSavedWindows: "Restaurar al iniciar", .savedWindowsHelp: "No se guarda la identidad ni el título. Vuelve a elegir la ventana exacta tras reiniciar.", .clearSavedWindows: "Borrar ventanas guardadas", .copyDiagnostics: "Copiar diagnóstico…", .language: "Idioma", .dockMini: "Dock Mini", .activateWindow: "Activar ventana", .removeFromDock: "Quitar de Dock Mini", .tryAgain: "Reintentar", .appClosed: "App cerrada", .remove: "Quitar", .chooseWindow: "Elegir ventana…", .accessibilitySettings: "Ajustes de accesibilidad…", .addActiveWindow: "Añadir ventana activa", .noPinnedWindows: "No hay ventanas fijadas", .pinnedWindows: "Ventanas fijadas", .showDockPanel: "Mostrar panel", .checkPermissionRetry: "Comprobar permiso y reintentar", .settings: "Ajustes…", .quit: "Salir de Dock Mini", .loadingPreview: "Cargando vista previa…", .previewUnavailable: "Vista previa no disponible", .screenRecordingSettings: "Ajustes de grabación…", .pinningOff: "Fijación desactivada", .readyToPin: "Listo para fijar ventanas", .allowInputMonitoring: "Permite Dock Mini en Supervisión de entrada y vuelve a intentarlo.", .allowAccessibility: "Permite Dock Mini en Accesibilidad y vuelve a intentarlo.", .mouseMonitoringUnavailable: "No se pudo iniciar la supervisión", .mouseMonitoringDisabled: "macOS desactivó la supervisión del ratón", .windowNotPinned: "Ventana no fijada. Arrastra su barra de título.", .windowNoLongerAvailable: "La ventana cambió o se cerró antes de soltarla. Inténtalo de nuevo.", .windowAlreadyPinned: "Esta ventana ya está fijada.", .dropInsideDock: "Suelta la ventana dentro de Dock Mini para fijarla.", .previewUnavailableStatus: "Vista previa no disponible. Comprueba Grabación de pantalla o prueba otra ventana.", .permissionAuthorized: "Autorizado", .permissionNotAuthorized: "No autorizado", .capturingPreview: "Capturando vista previa…", .snapshotRequiresMacOS14: "Las vistas fijas requieren macOS 14 o posterior."
+        ],
+        .japanese: [
+            .settingsTitle: "Dock Mini 設定", .position: "位置", .dockEdge: "ドックの端", .left: "左", .right: "右", .bottom: "下", .size: "サイズ", .dockLength: "ドックの長さ", .thickness: "厚さ", .itemSpacing: "項目の間隔", .resizeHelp: "パネルの端をドラッグしてサイズを変更します。アイコンは厚さに合わせて拡大縮小します。", .behavior: "動作", .showWindowTitles: "ウィンドウタイトルを表示", .windowPreview: "ウィンドウプレビュー", .livePreview: "ライブプレビュー", .captureWhenPinned: "固定時にキャプチャ", .snapshotHelp: "固定時に画像を取得し、メモリ内だけに保持します。画面収録の許可が必要な場合があります（macOS 14 以降）。", .automaticallyHide: "自動的に隠す", .revealStrip: "表示部分", .hideDelay: "非表示までの時間", .windowPinning: "ウィンドウの固定", .permissionHelp: "申請するとシステムの許可画面を開きます。拒否済みの場合は「設定を開く」を使用してください。", .inputMonitoring: "入力監視", .accessibility: "アクセシビリティ", .screenRecording: "画面収録", .authorized: "許可済み", .notAuthorized: "未許可", .request: "申請", .openSettings: "設定を開く", .refreshStatus: "状態を更新", .savedWindows: "保存したウィンドウ", .restoreSavedWindows: "起動時に復元", .savedWindowsHelp: "ウィンドウの識別情報やタイトルは保存されません。再起動後に対象ウィンドウを選び直してください。", .clearSavedWindows: "保存したウィンドウを消去", .copyDiagnostics: "診断情報をコピー…", .language: "言語", .dockMini: "Dock Mini", .activateWindow: "ウィンドウをアクティブ化", .removeFromDock: "Dock Mini から削除", .tryAgain: "再試行", .appClosed: "アプリ終了", .remove: "削除", .chooseWindow: "ウィンドウを選択…", .accessibilitySettings: "アクセシビリティ設定…", .addActiveWindow: "アクティブなウィンドウを追加", .noPinnedWindows: "固定されたウィンドウはありません", .pinnedWindows: "固定したウィンドウ", .showDockPanel: "ドックパネルを表示", .checkPermissionRetry: "許可を確認して再試行", .settings: "設定…", .quit: "Dock Mini を終了", .loadingPreview: "プレビューを読み込み中…", .previewUnavailable: "プレビューを利用できません", .screenRecordingSettings: "画面収録の設定…", .pinningOff: "ウィンドウ固定はオフです", .readyToPin: "ウィンドウを固定できます", .allowInputMonitoring: "入力監視の設定で Dock Mini を許可してから再試行してください。", .allowAccessibility: "アクセシビリティ設定で Dock Mini を許可してから再試行してください。", .mouseMonitoringUnavailable: "マウス監視を開始できませんでした", .mouseMonitoringDisabled: "macOS によりマウス監視が無効になりました", .windowNotPinned: "ウィンドウを固定できませんでした。タイトルバーをドラッグしてください。", .windowNoLongerAvailable: "ドロップ前にウィンドウが変更または終了しました。再試行してください。", .windowAlreadyPinned: "このウィンドウはすでに固定されています。", .dropInsideDock: "Dock Mini 内にドロップしてウィンドウを固定してください。", .previewUnavailableStatus: "プレビューを利用できません。画面収録の設定を確認するか、別のウィンドウをお試しください。", .permissionAuthorized: "許可済み", .permissionNotAuthorized: "未許可", .capturingPreview: "プレビューをキャプチャ中…", .snapshotRequiresMacOS14: "静止画プレビューには macOS 14 以降が必要です。"
+        ]
+    ]
+
+    private static let supplementalTranslations: [DockLanguage: [Key: String]] = [
+        .englishUS: [
+            .permissionPromptHelp: "If Dock Mini is missing from Input Monitoring, open Settings, click +, and add the packaged Dock Mini.app from Applications. Do not authorize the SwiftPM executable.",
+            .activeWindowAccessibilityRequired: "Accessibility access is required to add the active window.",
+            .noActiveAppWindow: "No active app window is available to pin.",
+            .alreadyPinned: "This window is already pinned.",
+            .activeWindowChanged: "The active window changed. Try again.",
+            .clearSavedWindowsTitle: "Clear All Saved Windows?",
+            .clearSavedWindowsMessage: "This removes all current Dock Mini items and saved window entries from this Mac.",
+            .clearAll: "Clear All", .cancel: "Cancel",
+            .noCurrentWindows: "No current windows were found for this app. Open the app and try again.",
+            .alreadyPinnedOrUnavailable: "That window is already pinned or no longer available. Choose another window.",
+            .listWindowsFailed: "Couldn't list current app windows. Open the app's windows and try again.",
+            .copyDiagnosticsTitle: "Copy Dock Mini Diagnostics?",
+            .copyDiagnosticsMessage: "The report contains macOS and app versions and counts of pinned-window states. It does not include window titles, app identifiers, screenshots, or captured content.",
+            .copyDiagnosticsConfirm: "Copy Diagnostics",
+            .unavailableWindow: "This window is still unavailable. Remove it or try pinning it again.",
+            .activationAccessibilityRequired: "Accessibility access is required to activate windows.",
+            .restorePositionFailed: "Pinned the window, but macOS couldn't restore its original position.",
+            .chooseWindowTitle: "Choose the Window to Restore",
+            .chooseWindowMessage: "Select the exact current window for this saved Dock Mini item. Dock Mini will not match by title automatically.",
+            .untitled: "Untitled", .windowNumber: "Window %d", .restoreSelectedWindow: "Restore Selected Window"
+        ],
+        .simplifiedChinese: [
+            .permissionPromptHelp: "如果输入监控列表里没有 Dock Mini，请打开设置，点“+”，从“应用程序”中添加已打包的 Dock Mini.app。不要授权 SwiftPM 可执行文件。",
+            .activeWindowAccessibilityRequired: "添加当前窗口需要辅助功能权限。",
+            .noActiveAppWindow: "没有可固定的当前应用窗口。",
+            .alreadyPinned: "此窗口已固定。",
+            .activeWindowChanged: "当前窗口已变化，请重试。",
+            .clearSavedWindowsTitle: "清除所有已保存窗口？",
+            .clearSavedWindowsMessage: "这会从此 Mac 移除 Dock Mini 中的所有项目和已保存窗口。",
+            .clearAll: "全部清除", .cancel: "取消",
+            .noCurrentWindows: "未找到此应用的当前窗口。请打开应用后重试。",
+            .alreadyPinnedOrUnavailable: "该窗口已固定或不再可用，请选择其他窗口。",
+            .listWindowsFailed: "无法列出当前应用窗口。请打开应用窗口后重试。",
+            .copyDiagnosticsTitle: "复制 Dock Mini 诊断信息？",
+            .copyDiagnosticsMessage: "报告包含 macOS 和应用版本以及固定窗口状态数量，不包含窗口标题、应用标识、屏幕截图或捕获内容。",
+            .copyDiagnosticsConfirm: "复制诊断信息",
+            .unavailableWindow: "此窗口仍不可用。请移除它或重新固定。",
+            .activationAccessibilityRequired: "激活窗口需要辅助功能权限。",
+            .restorePositionFailed: "窗口已固定，但 macOS 无法恢复其原始位置。",
+            .chooseWindowTitle: "选择要恢复的窗口",
+            .chooseWindowMessage: "为此 Dock Mini 已保存项目选择准确的当前窗口。Dock Mini 不会自动按标题匹配。",
+            .untitled: "未命名", .windowNumber: "窗口 %d", .restoreSelectedWindow: "恢复所选窗口"
+        ],
+        .french: [
+            .permissionPromptHelp: "Si Dock Mini n’apparaît pas dans Surveillance des entrées, ouvrez Réglages, cliquez sur + et ajoutez l’app Dock Mini.app depuis Applications. N’autorisez pas l’exécutable SwiftPM.",
+            .activeWindowAccessibilityRequired: "L’accès à l’accessibilité est requis pour ajouter la fenêtre active.",
+            .noActiveAppWindow: "Aucune fenêtre active de l’app à épingler.",
+            .alreadyPinned: "Cette fenêtre est déjà épinglée.",
+            .activeWindowChanged: "La fenêtre active a changé. Réessayez.",
+            .clearSavedWindowsTitle: "Effacer toutes les fenêtres enregistrées ?",
+            .clearSavedWindowsMessage: "Tous les éléments Dock Mini et les fenêtres enregistrées seront supprimés de ce Mac.",
+            .clearAll: "Tout effacer", .cancel: "Annuler",
+            .noCurrentWindows: "Aucune fenêtre actuelle trouvée pour cette app. Ouvrez-la et réessayez.",
+            .alreadyPinnedOrUnavailable: "Cette fenêtre est déjà épinglée ou indisponible. Choisissez-en une autre.",
+            .listWindowsFailed: "Impossible de lister les fenêtres de l’app. Ouvrez-les et réessayez.",
+            .copyDiagnosticsTitle: "Copier les diagnostics Dock Mini ?",
+            .copyDiagnosticsMessage: "Le rapport contient les versions de macOS et de l’app ainsi que des nombres d’états. Il exclut les titres, identifiants d’app, captures et contenus.",
+            .copyDiagnosticsConfirm: "Copier les diagnostics",
+            .unavailableWindow: "Cette fenêtre est toujours indisponible. Supprimez-la ou épinglez-la à nouveau.",
+            .activationAccessibilityRequired: "L’accès à l’accessibilité est requis pour activer les fenêtres.",
+            .restorePositionFailed: "Fenêtre épinglée, mais macOS n’a pas pu restaurer sa position d’origine.",
+            .chooseWindowTitle: "Choisir la fenêtre à restaurer",
+            .chooseWindowMessage: "Sélectionnez la fenêtre actuelle exacte pour cet élément enregistré. Dock Mini ne la choisira pas par titre.",
+            .untitled: "Sans titre", .windowNumber: "Fenêtre %d", .restoreSelectedWindow: "Restaurer la fenêtre choisie"
+        ],
+        .german: [
+            .permissionPromptHelp: "Wenn Dock Mini nicht unter Eingabeüberwachung erscheint, öffne die Einstellungen, klicke auf + und füge Dock Mini.app aus Programme hinzu. Autorisiere nicht die SwiftPM-Datei.",
+            .activeWindowAccessibilityRequired: "Zum Hinzufügen des aktiven Fensters ist Bedienungshilfen-Zugriff erforderlich.",
+            .noActiveAppWindow: "Kein aktives App-Fenster zum Anheften verfügbar.",
+            .alreadyPinned: "Dieses Fenster ist bereits angeheftet.",
+            .activeWindowChanged: "Das aktive Fenster wurde geändert. Bitte erneut versuchen.",
+            .clearSavedWindowsTitle: "Alle gespeicherten Fenster löschen?",
+            .clearSavedWindowsMessage: "Dadurch werden alle Dock-Mini-Elemente und gespeicherten Fenster von diesem Mac entfernt.",
+            .clearAll: "Alle löschen", .cancel: "Abbrechen",
+            .noCurrentWindows: "Für diese App wurden keine aktuellen Fenster gefunden. Öffne die App und versuche es erneut.",
+            .alreadyPinnedOrUnavailable: "Das Fenster ist bereits angeheftet oder nicht verfügbar. Wähle ein anderes.",
+            .listWindowsFailed: "Die App-Fenster konnten nicht aufgelistet werden. Öffne die Fenster und versuche es erneut.",
+            .copyDiagnosticsTitle: "Dock-Mini-Diagnose kopieren?",
+            .copyDiagnosticsMessage: "Der Bericht enthält macOS- und App-Versionen sowie Statusanzahlen. Fenstertitel, App-Kennungen und Bildinhalte sind ausgeschlossen.",
+            .copyDiagnosticsConfirm: "Diagnose kopieren",
+            .unavailableWindow: "Dieses Fenster ist weiterhin nicht verfügbar. Entferne es oder hefte es erneut an.",
+            .activationAccessibilityRequired: "Zum Aktivieren von Fenstern ist Bedienungshilfen-Zugriff erforderlich.",
+            .restorePositionFailed: "Fenster angeheftet, aber macOS konnte die ursprüngliche Position nicht wiederherstellen.",
+            .chooseWindowTitle: "Fenster zum Wiederherstellen auswählen",
+            .chooseWindowMessage: "Wähle das genaue aktuelle Fenster für diesen Eintrag. Dock Mini gleicht nicht automatisch nach Titel ab.",
+            .untitled: "Ohne Titel", .windowNumber: "Fenster %d", .restoreSelectedWindow: "Ausgewähltes Fenster wiederherstellen"
+        ],
+        .spanish: [
+            .permissionPromptHelp: "Si Dock Mini no aparece en Supervisión de entrada, abre Ajustes, pulsa + y añade Dock Mini.app desde Aplicaciones. No autorices el ejecutable de SwiftPM.",
+            .activeWindowAccessibilityRequired: "Se requiere acceso de Accesibilidad para añadir la ventana activa.",
+            .noActiveAppWindow: "No hay ninguna ventana activa de la app para fijar.",
+            .alreadyPinned: "Esta ventana ya está fijada.",
+            .activeWindowChanged: "La ventana activa ha cambiado. Inténtalo de nuevo.",
+            .clearSavedWindowsTitle: "¿Eliminar todas las ventanas guardadas?",
+            .clearSavedWindowsMessage: "Se eliminarán de este Mac todos los elementos de Dock Mini y las ventanas guardadas.",
+            .clearAll: "Eliminar todo", .cancel: "Cancelar",
+            .noCurrentWindows: "No se encontraron ventanas actuales de esta app. Ábrela e inténtalo de nuevo.",
+            .alreadyPinnedOrUnavailable: "La ventana ya está fijada o no está disponible. Elige otra.",
+            .listWindowsFailed: "No se pudieron enumerar las ventanas de la app. Ábrelas e inténtalo de nuevo.",
+            .copyDiagnosticsTitle: "¿Copiar el diagnóstico de Dock Mini?",
+            .copyDiagnosticsMessage: "El informe incluye versiones de macOS y de la app y recuentos de estados. No incluye títulos, identificadores, capturas ni contenido.",
+            .copyDiagnosticsConfirm: "Copiar diagnóstico",
+            .unavailableWindow: "Esta ventana sigue sin estar disponible. Elimínala o fíjala de nuevo.",
+            .activationAccessibilityRequired: "Se requiere acceso de Accesibilidad para activar ventanas.",
+            .restorePositionFailed: "Ventana fijada, pero macOS no pudo restaurar su posición original.",
+            .chooseWindowTitle: "Elegir la ventana que se restaurará",
+            .chooseWindowMessage: "Selecciona la ventana actual exacta para este elemento guardado. Dock Mini no la seleccionará por título.",
+            .untitled: "Sin título", .windowNumber: "Ventana %d", .restoreSelectedWindow: "Restaurar ventana seleccionada"
+        ],
+        .japanese: [
+            .permissionPromptHelp: "入力監視に Dock Mini が表示されない場合は、設定を開き、「+」からアプリケーション内の Dock Mini.app を追加してください。SwiftPM 実行ファイルは許可しないでください。",
+            .activeWindowAccessibilityRequired: "アクティブなウィンドウの追加にはアクセシビリティ許可が必要です。",
+            .noActiveAppWindow: "固定できるアクティブなアプリウィンドウがありません。",
+            .alreadyPinned: "このウィンドウはすでに固定されています。",
+            .activeWindowChanged: "アクティブなウィンドウが変わりました。再試行してください。",
+            .clearSavedWindowsTitle: "保存したウィンドウをすべて消去しますか？",
+            .clearSavedWindowsMessage: "この Mac から Dock Mini の項目と保存したウィンドウをすべて削除します。",
+            .clearAll: "すべて消去", .cancel: "キャンセル",
+            .noCurrentWindows: "このアプリの現在のウィンドウがありません。アプリを開いて再試行してください。",
+            .alreadyPinnedOrUnavailable: "このウィンドウは固定済みか利用できません。別のウィンドウを選択してください。",
+            .listWindowsFailed: "アプリのウィンドウを一覧表示できません。ウィンドウを開いて再試行してください。",
+            .copyDiagnosticsTitle: "Dock Mini の診断情報をコピーしますか？",
+            .copyDiagnosticsMessage: "レポートには macOS とアプリのバージョン、状態数のみが含まれます。タイトル、アプリ識別子、画像や内容は含まれません。",
+            .copyDiagnosticsConfirm: "診断情報をコピー",
+            .unavailableWindow: "このウィンドウは引き続き利用できません。削除するか、もう一度固定してください。",
+            .activationAccessibilityRequired: "ウィンドウのアクティブ化にはアクセシビリティ許可が必要です。",
+            .restorePositionFailed: "ウィンドウを固定しましたが、macOS は元の位置に戻せませんでした。",
+            .chooseWindowTitle: "復元するウィンドウを選択",
+            .chooseWindowMessage: "保存済み項目に対応する現在のウィンドウを選択してください。タイトルで自動照合はしません。",
+            .untitled: "無題", .windowNumber: "ウィンドウ %d", .restoreSelectedWindow: "選択したウィンドウを復元"
+        ]
+    ]
+}

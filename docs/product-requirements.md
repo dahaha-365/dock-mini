@@ -1,0 +1,99 @@
+# Product Requirements
+
+## Product definition
+
+Dock Mini is a small, edge-mounted window shelf for macOS. It stores references to selected live windows so users can preview and restore a specific window without searching through app windows or Mission Control.
+
+Dock Mini must run as a single process instance. A second launch exits before creating app UI or acquiring window-monitoring resources.
+
+## Primary user stories
+
+1. As a user, I can choose the left, right, or bottom screen edge.
+2. As a user, I see only a narrow reveal strip while the dock is hidden.
+3. As a user, moving the pointer into the reveal strip reveals the dock.
+4. As a user, I can drag a window from another app onto the dock to pin that exact window.
+5. As a user, I can pin several windows from the same application.
+6. As a user, same-app pinned windows have compact ordinal badges.
+7. As a user, hovering a dock item displays a preview of that exact window.
+8. As a user, clicking a dock item activates that exact window.
+9. As a user, closing a pinned window removes its item.
+10. As a user, I can change dock length, thickness, icon size, spacing, reveal strip and hide delay.
+11. As a user, I can optionally restore a list of saved entries after relaunch and explicitly reattach each entry to a current window.
+12. As a user, I can clear locally saved entries and copy a privacy-bounded diagnostics report after confirming.
+13. As a user, I can drag Dock Mini itself, snap it to the nearest left/right/bottom edge, and resize it from its edge.
+14. As a user, I can see app icons, toggle window titles, choose live or pin-time snapshot previews (pin-time snapshot is the default), and reorder pins by dragging.
+15. As a user, I can restore a dragged window to its original position, add the previously active app window from the menu-bar item, and remove pins there.
+
+## Interaction rules
+
+- Pointer entry reveals the dock; pointer exit starts a configurable hide delay.
+- When auto-hide is enabled, the hidden dock remains on screen with its configured edge reveal strip; disabling auto-hide leaves the panel revealed.
+- Moving from the dock into its preview panel must not cause the dock to hide.
+- The dock's reveal/hide state tracks pointer presence in both the dock and its preview; exiting the dock for the preview cancels pending auto-hide, and hiding is scheduled only after exiting both.
+- A preview is opened on hover and closed on pointer exit after a short grace period.
+- A pinned item represents a window instance, not a bundle identifier.
+- Ordinal badges are computed among currently pinned windows for the same bundle identifier, in insertion order.
+- If a window cannot be resolved or controlled, show a recoverable unavailable state rather than silently activating a different window.
+- A user must be able to remove a pinned item manually.
+- Window pinning checks existing Input Monitoring and Accessibility authorization at launch and starts monitoring only when authorized. It requests Input Monitoring only after an explicit user action in Settings; denied or unavailable access leaves pinning disabled and provides a separate System Settings recovery path.
+- Settings displays current Input Monitoring, Accessibility and Screen Recording authorization status, offers distinct native bordered Request and Open Settings buttons for each permission, and explains that macOS may not present a prompt after a prior decision. Status refreshes when Settings opens and when the app returns to the foreground.
+- Pinned windows are session-only unless the user explicitly enables saved entries; never serialize runtime window IDs, PIDs, AX references, titles, bounds, or screenshots.
+- A saved entry is unresolved after launch and cannot preview or activate until the user selects a current window from that app; never auto-match by title or bundle identifier alone.
+- Diagnostics are copied only after explicit consent and contain versions and state counts only; do not include window titles, bundle identifiers, screenshots, or captured content.
+- Pin-time preview snapshots remain in memory only, are captured with ScreenCaptureKit and are discarded on removal, mode change, or app quit.
+- New and legacy configurations without an explicit preview mode default to pin-time screenshots; an explicit saved preview mode remains unchanged.
+- Moving Dock Mini uses supported AppKit window movement; resize handles modify the dock length/thickness without changing its display or edge unexpectedly.
+- While revealed, each short end resizes length, the exposed long edge resizes thickness, and its two exposed corners resize both. Resize cursors appear only over those resize hit zones and return to the arrow outside them. Dragging blank panel material outside resize zones and window item content moves the panel after a 0.25-second long press; resizing never schedules auto-hide.
+- When a bottom-edge panel is hidden, it retracts below the display and slides upward from the bottom reveal strip; left/right-edge panels retract through their selected side.
+- A left/right-edge panel keeps a visible clearance from the adjacent top/bottom edge; a bottom-edge panel keeps clearance from both left/right ends. Drag resizing keeps the edge opposite the dragged handle anchored, so the panel follows the cursor while the other edge remains stationary.
+- The menu-bar pinned-window list shows each app icon and title, with a compact remove control aligned on the same row.
+- Settings lets users select Simplified Chinese, US English, French, German, Spanish or Japanese; the selection persists with Dock configuration and applies to Settings, menu-bar, panel, preview, and actionable status/dialog text.
+- Resize cursor presentation and mouse hit testing use one AppKit edge-hit resolver and tracking area; resizing updates the panel frame without rebuilding SwiftUI content until the drag ends.
+- Pinned item slots reserve a stable title row even when titles are hidden, preventing icon positions from jumping when display preferences or window data changes.
+
+## Edge cases
+
+- Application quits or crashes.
+- Window closes while preview is visible.
+- App launches a replacement window with a different runtime window ID.
+- User changes Spaces or enters full-screen mode.
+- Display is attached, detached, rearranged or changes resolution.
+- Accessibility or Screen Recording permission is denied or revoked.
+- Global event tap is disabled by macOS.
+- Window belongs to a protected/system application or cannot be captured.
+
+## Acceptance criteria
+
+### Dock behavior
+- Dock is attached to the selected edge of the selected display.
+- Hidden state leaves the configured reveal strip visible.
+- Hover reveals and delayed pointer exit hides.
+- The dock does not steal keyboard focus during ordinary reveal.
+- Dock dimensions update immediately when settings change.
+
+### Window behavior
+- A real foreign app window can be pinned by dragging it to the dock.
+- Two windows from the same app create two distinct entries.
+- Hover preview corresponds to the exact selected window.
+- Click raises the exact selected window, not merely the owning app.
+- Window close and process termination remove stale entries.
+
+### Reliability
+- Permission denial is explained and recoverable.
+- Only one Dock Mini process may own the menu-bar item, dock panel, event tap and window observers; duplicate launch exits without starting parallel resources.
+- A drag is accepted only when it begins on an eligible, uniquely AX-correlated foreign window, crosses the movement threshold, ends within the Dock, and the original runtime window tuple is still current.
+- No private API or permission bypass is used.
+- Preview capture stops when no longer needed.
+- Preview frames remain in memory only; unsupported or failed captures show a recoverable unavailable state without claiming an unverified permission cause.
+- Rejected pin drags provide a bounded actionable reason and never swallow system-owned Split View gestures.
+- A pin missing from the current Space remains recoverable while its owning process is running; only confirmed process termination marks its owner closed.
+- Multi-monitor and Space behavior is tested on physical macOS.
+- Pinning through drag or the menu restores the exact window's original position when Accessibility permits; failure to restore does not invalidate the pin and must be reported.
+- Dock order changes apply to individual pinned window instances and are saved with the optional pin list.
+- Menu-bar actions are presented using the native menu style; adding a window targets the previously active foreign app, not Dock Mini itself.
+
+### Saved entries (P5)
+- Saved entries are opt-in, stored locally, and can be disabled/cleared from Settings.
+- Relaunch restores unresolved entries only; an explicit user selection binds a selected current window after revalidation and duplicate checks.
+- Legacy entries migrate only safe fields and drop saved window titles.
+- Diagnostics disclose their fields before copying and exclude window/app identity and content.

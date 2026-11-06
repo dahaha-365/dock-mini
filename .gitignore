@@ -1,0 +1,40 @@
+# Swift and Xcode build products
+.build/
+DerivedData/
+.swiftpm/configuration/
+.swiftpm/xcode/xcuserdata/
+.swiftpm/xcode/package.xcworkspace/xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.moved-aside
+*.hmap
+
+# macOS metadata
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+
+# Packaged app and generated build output
+/dist/
+
+# Website dependencies and generated output
+docs/website/node_modules/
+docs/website/.nuxt/
+docs/website/.output/
+docs/website/dist/
+docs/website/.data/
+
+# Local environment and editor state
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp

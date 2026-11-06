@@ -1,0 +1,703 @@
+import AppKit
+import CoreGraphics
+import SwiftUI
+
+@MainActor
+final class DockController: ObservableObject {
+    private var panel: DockPanel?
+    private var screenObserverTokens: [NSObjectProtocol] = []
+    private var targetScreen: NSScreen?
+    private var configuration = DockConfiguration()
+    private var pinnedWindows: [PinnedWindow] = []
+    private var activationErrorMessage: String?
+    private var activationRequiresAccessibility = false
+    private var pinningMessage: String?
+    private var pinningStatus: DragMonitorStatus?
+    private var previewPanel: WindowPreviewPanel?
+    private var previewImage: CGImage?
+    private var previewMessage: String?
+    private var activePreviewID: UUID?
+    private var pinnedSnapshots: [UUID: CGImage] = [:]
+    private var pinnedSnapshotMessages: [UUID: String] = [:]
+    var onActivateWindow: ((PinnedWindow) -> Void)?
+    var onOpenAccessibilitySettings: (() -> Void)?
+    var onPreviewWindow: ((PinnedWindow, @escaping (CGImage?) -> Void) -> Void)?
+    var onCapturePinnedSnapshot: ((PinnedWindow, @escaping (CGImage?) -> Void) -> Void)?
+    var onStopPreview: (() -> Void)?
+    var onOpenScreenRecordingSettings: (() -> Void)?
+    var onRetryWindow: ((PinnedWindow) -> Void)?
+    var onChooseReattachment: ((PinnedWindow) -> Void)?
+    var onRemoveWindow: ((PinnedWindow) -> Void)?
+    var onReorderWindows: ((Int, Int) -> Void)?
+    var onConfigurationChange: ((DockConfiguration) -> Void)?
+    private var previewStartTask: Task<Void, Never>?
+    private var previewStopTask: Task<Void, Never>?
+    private var previewGeneration: UInt64 = 0
+    private var revealState = DockRevealStateMachine()
+    private var hideTask: Task<Void, Never>?
+    private var hideTaskGeneration: UInt64 = 0
+    private var panelMoveTask: Task<Void, Never>?
+    private var lastResizeTranslation = CGSize.zero
+    private var moveStartFrame: CGRect?
+    private var activeResizeHandle: DockResizeHandle?
+    private var resizeStartConfiguration: DockConfiguration?
+    private var resizeStartFrame: CGRect?
+    private var snapshotCaptureIDs: Set<UUID> = []
+    private var snapshotGeneration: UInt64 = 0
+    private var isStarted = false
+    var activePreviewWindowID: UUID? { activePreviewID }
+
+    func apply(_ configuration: DockConfiguration) {
+        let previousMode = self.configuration.previewMode
+        self.configuration = configuration
+        guard isStarted else { return }
+        if previousMode != configuration.previewMode {
+            snapshotGeneration &+= 1
+            pinnedSnapshots.removeAll()
+            pinnedSnapshotMessages.removeAll()
+            snapshotCaptureIDs.removeAll()
+        }
+        if activeResizeHandle == nil {
+            updatePanelContent()
+        } else {
+            panel?.updateConfiguration(configuration)
+        }
+        pinningMessage = pinningStatus?.localizedMessage(language: configuration.language)
+        positionPanel()
+        if previewPanel != nil && activeResizeHandle == nil {
+            showPreviewPanel()
+        }
+        let effects = revealState.handle(.autoHideChanged(
+            enabled: configuration.autoHide,
+            delay: configuration.hideDelay
+        ))
+        apply(effects)
+    }
+
+    func start() {
+        guard !isStarted else { return }
+        isStarted = true
+        if panel == nil {
+            panel = DockPanel(contentRect: .zero)
+            panel?.onPointerEntered = { [weak self] in self?.pointerEntered() }
+            panel?.onPointerExited = { [weak self] in self?.pointerExited() }
+            panel?.onPreviewEntered = { [weak self] window in self?.previewEntered(window) }
+            panel?.onPreviewExited = { [weak self] in self?.previewExited() }
+            panel?.onPanelMoved = { [weak self] frame in self?.panelMoved(to: frame) }
+            panel?.onMovePanel = { [weak self] translation in self?.movePanel(by: translation) }
+            panel?.onResizePanel = { [weak self] handle, translation in self?.resizePanel(handle: handle, by: translation) }
+        }
+        updatePanelContent()
+        registerScreenObservers()
+        updatePanelContent()
+        _ = revealState.handle(.start(autoHide: configuration.autoHide))
+        positionPanel()
+        panel?.orderFrontRegardless()
+    }
+
+    func show() {
+        start()
+        if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) {
+            targetScreen = screen
+            positionPanel()
+        }
+        cancelHideTask()
+        if configuration.autoHide {
+            apply(revealState.handle(.revealRequested))
+        }
+    }
+
+    func hide() {
+        cancelHideTask()
+        apply(revealState.handle(.stop))
+    }
+
+    func pointerEntered() {
+        if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) {
+            targetScreen = screen
+            positionPanel()
+        }
+        apply(revealState.handle(.pointerEntered))
+    }
+
+    func pointerExited() {
+        guard activeResizeHandle == nil else { return }
+        apply(revealState.handle(.pointerExited(
+            autoHide: configuration.autoHide,
+            delay: configuration.hideDelay
+        )))
+    }
+
+    private func previewPointerEntered() {
+        cancelPreviewStopTask()
+        apply(revealState.handle(.previewEntered))
+    }
+
+    private func previewPointerExited() {
+        previewExited()
+        apply(revealState.handle(.previewExited(
+            autoHide: configuration.autoHide,
+            delay: configuration.hideDelay
+        )))
+    }
+
+    private func apply(_ effects: [DockRevealStateMachine.Effect]) {
+        for effect in effects {
+            switch effect {
+            case .reveal:
+                cancelHideTask()
+                updateFrame(revealed: true, animate: true)
+                panel?.orderFrontRegardless()
+            case .hide:
+                updateFrame(revealed: false, animate: true)
+                panel?.orderFrontRegardless()
+            case let .scheduleHide(delay):
+                scheduleHide(after: delay)
+            case .cancelHide:
+                cancelHideTask()
+            }
+        }
+    }
+
+    private func scheduleHide(after delay: Double) {
+        cancelHideTask()
+        let generation = hideTaskGeneration
+        hideTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(delay))
+            } catch {
+                return
+            }
+            guard
+                let self,
+                self.isStarted,
+                self.hideTaskGeneration == generation
+            else { return }
+            self.hideTask = nil
+            self.apply(self.revealState.handle(.hideDelayElapsed))
+        }
+    }
+
+    private func cancelHideTask() {
+        hideTaskGeneration &+= 1
+        hideTask?.cancel()
+        hideTask = nil
+    }
+
+    private func updateFrame(revealed: Bool, animate: Bool) {
+        guard let screen = currentDockScreen(), let panel else { return }
+        targetScreen = screen
+        let rect = DockPanelGeometry.frame(
+            for: configuration,
+            in: screen.visibleFrame,
+            screenFrame: screen.frame,
+            revealed: revealed
+        )
+        let duration = animate ? configuration.animationDuration : 0
+        panel.setDockFrame(rect, animationDuration: duration)
+    }
+
+    private func positionPanel() {
+        updateFrame(revealed: revealState.isRevealed, animate: false)
+    }
+
+    private func panelMoved(to frame: CGRect) {
+        panelMoveTask?.cancel()
+        panelMoveTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(350))
+            } catch {
+                return
+            }
+            guard let self, self.isStarted,
+                  let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }) ?? self.panel?.screen
+            else { return }
+            self.targetScreen = screen
+            let edge = DockEdgeSnapResolver.edge(for: frame, in: screen.visibleFrame)
+            self.configuration.edge = edge
+            let movedConfiguration = DockEdgeSnapResolver.configuration(
+                from: frame,
+                existing: self.configuration,
+                edge: edge,
+                visibleFrame: screen.visibleFrame
+            )
+            self.configuration = movedConfiguration
+            let snapped = DockPanelGeometry.frame(
+                for: self.configuration,
+                in: screen.visibleFrame,
+                screenFrame: screen.frame,
+                revealed: self.revealState.isRevealed
+            )
+            guard abs(snapped.minX - frame.minX) > 1 || abs(snapped.minY - frame.minY) > 1 ||
+                    abs(snapped.width - frame.width) > 1 || abs(snapped.height - frame.height) > 1
+            else { return }
+            self.panel?.setDockFrame(snapped)
+            self.onConfigurationChange?(self.configuration)
+            self.updatePanelContent()
+        }
+    }
+
+    private func movePanel(by translation: CGSize) {
+        guard let panel else { return }
+        if translation == .zero {
+            let finalFrame = panel.frame
+            moveStartFrame = nil
+            panelMoved(to: finalFrame)
+            return
+        }
+        if moveStartFrame == nil {
+            beginMovingPanel()
+        }
+        guard let moveStartFrame else { return }
+        panel.setDockFrame(moveStartFrame.offsetBy(dx: translation.width, dy: -translation.height))
+    }
+
+    private func beginMovingPanel() {
+        guard moveStartFrame == nil, let panel else { return }
+        moveStartFrame = panel.frame
+        panelMoveTask?.cancel()
+        panelMoveTask = nil
+    }
+
+    private func resizePanel(handle: DockResizeHandle, by translation: CGSize) {
+        if handle == .none {
+            lastResizeTranslation = .zero
+            activeResizeHandle = nil
+            resizeStartConfiguration = nil
+            resizeStartFrame = nil
+            if let panel, panel.frame.contains(NSEvent.mouseLocation) {
+                _ = revealState.handle(.pointerEntered)
+            } else {
+                apply(revealState.handle(.pointerExited(
+                    autoHide: configuration.autoHide,
+                    delay: configuration.hideDelay
+                )))
+            }
+            updatePanelContent()
+            return
+        }
+        if activeResizeHandle != handle || resizeStartConfiguration == nil {
+            cancelHideTask()
+            apply(revealState.handle(.pointerEntered))
+            activeResizeHandle = handle
+            lastResizeTranslation = .zero
+            resizeStartConfiguration = configuration
+            if let screen = currentDockScreen() {
+                resizeStartFrame = DockPanelGeometry.frame(for: configuration, in: screen.visibleFrame)
+            }
+        }
+        lastResizeTranslation.width += translation.width
+        lastResizeTranslation.height += translation.height
+        let delta = lastResizeTranslation
+        guard let screen = currentDockScreen() else { return }
+        var updated = resizeStartConfiguration ?? configuration
+        let previousFrame = resizeStartFrame ?? DockPanelGeometry.frame(for: configuration, in: screen.visibleFrame)
+        let resizeMode = DockResizeResolver.mode(for: handle, edge: updated.edge)
+        switch updated.edge {
+        case .left:
+            if resizeMode != .thickness {
+                let isTop = handle == .top || handle == .topRight || handle == .topLeft
+                updated.dockLength += isTop ? -delta.height : delta.height
+            }
+            if resizeMode != .length { updated.thickness += delta.width }
+        case .right:
+            if resizeMode != .thickness {
+                let isTop = handle == .top || handle == .topLeft || handle == .topRight
+                updated.dockLength += isTop ? -delta.height : delta.height
+            }
+            if resizeMode != .length { updated.thickness -= delta.width }
+        case .bottom:
+            if resizeMode != .thickness {
+                let isLeft = handle == .left || handle == .topLeft || handle == .bottomLeft
+                updated.dockLength += isLeft ? -delta.width : delta.width
+            }
+            if resizeMode != .length { updated.thickness -= delta.height }
+        }
+        updated = updated.validated()
+        configuration = updated
+        switch updated.edge {
+        case .left, .right:
+            let origin = DockResizeResolver.origin(
+                for: handle,
+                edge: updated.edge,
+                previousFrame: previousFrame,
+                newLength: updated.dockLength
+            )
+            configuration.edgePosition = DockEdgeSnapResolver.normalizedPosition(
+                for: CGRect(x: previousFrame.minX, y: origin, width: updated.thickness, height: updated.dockLength),
+                edge: updated.edge,
+                in: screen.visibleFrame
+            )
+        case .bottom:
+            let origin = DockResizeResolver.origin(
+                for: handle,
+                edge: updated.edge,
+                previousFrame: previousFrame,
+                newLength: updated.dockLength
+            )
+            configuration.edgePosition = DockEdgeSnapResolver.normalizedPosition(
+                for: CGRect(x: origin, y: previousFrame.minY, width: updated.dockLength, height: updated.thickness),
+                edge: updated.edge,
+                in: screen.visibleFrame
+            )
+        }
+        configuration = configuration.validated()
+        onConfigurationChange?(configuration)
+        positionPanel()
+    }
+
+    private func registerScreenObservers() {
+        guard screenObserverTokens.isEmpty else { return }
+        let center = NotificationCenter.default
+        screenObserverTokens = [
+            NSApplication.didChangeScreenParametersNotification,
+            NSWindow.didChangeScreenNotification
+        ].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.screenConfigurationChanged() }
+            }
+        }
+    }
+
+    private func screenConfigurationChanged() {
+        if let targetScreen,
+           !NSScreen.screens.contains(where: { Self.displayID(for: $0) == Self.displayID(for: targetScreen) }) {
+            self.targetScreen = nil
+        }
+        if let panelScreen = panel?.screen,
+           !NSScreen.screens.contains(where: { Self.displayID(for: $0) == Self.displayID(for: panelScreen) }) {
+            targetScreen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main
+        }
+        positionPanel()
+        if previewPanel != nil {
+            showPreviewPanel()
+        }
+    }
+
+    private func screenForPointer() -> NSScreen? {
+        let point = NSEvent.mouseLocation
+        return NSScreen.screens.first { $0.frame.contains(point) } ?? currentDockScreen()
+    }
+
+    private func currentDockScreen() -> NSScreen? {
+        if let targetScreen,
+           let currentScreen = NSScreen.screens.first(where: { Self.displayID(for: $0) == Self.displayID(for: targetScreen) }) {
+            return currentScreen
+        }
+        if let panelScreen = panel?.screen,
+           NSScreen.screens.contains(where: { Self.displayID(for: $0) == Self.displayID(for: panelScreen) }) {
+            return panelScreen
+        }
+        return NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+    }
+
+    func updateTargetDisplay(atCoreGraphicsPoint point: CGPoint) {
+        let displays = NSScreen.screens.compactMap(displayGeometry(for:))
+        guard let display = DisplayGeometryResolver.display(atCoreGraphicsPoint: point, among: displays),
+              let screen = NSScreen.screens.first(where: { Self.displayID(for: $0) == display.identifier })
+        else { return }
+        if let targetScreen,
+           Self.displayID(for: targetScreen) == Self.displayID(for: screen) {
+            return
+        }
+        targetScreen = screen
+        guard let panel else { return }
+        let rect = DockPanelGeometry.frame(
+            for: configuration,
+            in: screen.visibleFrame,
+            screenFrame: screen.frame,
+            revealed: revealState.isRevealed
+        )
+        panel.setDockFrame(rect)
+        panel.orderFrontRegardless()
+    }
+
+    private func screenForCoreGraphicsPoint(_ point: CGPoint) -> NSScreen? {
+        let displays = NSScreen.screens.compactMap(displayGeometry(for:))
+        guard let display = DisplayGeometryResolver.display(atCoreGraphicsPoint: point, among: displays) else {
+            return nil
+        }
+        return NSScreen.screens.first { Self.displayID(for: $0) == display.identifier }
+    }
+
+    private static func displayID(for screen: NSScreen) -> CGDirectDisplayID? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
+            .map { CGDirectDisplayID($0.uint32Value) }
+    }
+
+    private func displayGeometry(for screen: NSScreen) -> DisplayGeometry? {
+        guard let displayID = Self.displayID(for: screen) else { return nil }
+        return DisplayGeometry(
+            identifier: displayID,
+            frame: screen.frame,
+            visibleFrame: screen.visibleFrame,
+            coreGraphicsBounds: CGDisplayBounds(displayID)
+        )
+    }
+
+    func close() {
+        isStarted = false
+        cancelHideTask()
+        panelMoveTask?.cancel()
+        panelMoveTask = nil
+        stopPreview()
+        snapshotGeneration &+= 1
+        pinnedSnapshots.removeAll()
+        pinnedSnapshotMessages.removeAll()
+        snapshotCaptureIDs.removeAll()
+        screenObserverTokens.forEach(NotificationCenter.default.removeObserver)
+        screenObserverTokens.removeAll()
+        _ = revealState.handle(.stop)
+        panel?.close()
+        panel = nil
+    }
+
+    func updatePinnedWindows(_ windows: [PinnedWindow]) {
+        pinnedWindows = windows
+        let activeIDs = Set(windows.map(\.id))
+        pinnedSnapshots = pinnedSnapshots.filter { activeIDs.contains($0.key) }
+        pinnedSnapshotMessages = pinnedSnapshotMessages.filter { activeIDs.contains($0.key) }
+        snapshotCaptureIDs.formIntersection(activeIDs)
+        if let activePreviewID, !windows.contains(where: { $0.id == activePreviewID }) {
+            stopPreview()
+        }
+        if activeResizeHandle == nil {
+            updatePanelContent()
+        }
+    }
+
+    func captureSnapshotForPinnedWindow(_ window: PinnedWindow) {
+        guard isStarted else { return }
+        guard configuration.previewMode == .pinnedSnapshot else { return }
+        guard #available(macOS 14.0, *) else {
+            pinnedSnapshotMessages[window.id] = DockStrings.text(.snapshotRequiresMacOS14, language: configuration.language)
+            if activePreviewID == window.id {
+                previewMessage = pinnedSnapshotMessages[window.id]
+                showPreviewPanel()
+            }
+            return
+        }
+        guard pinnedSnapshots[window.id] == nil,
+              snapshotCaptureIDs.insert(window.id).inserted
+        else { return }
+        guard let onCapturePinnedSnapshot else {
+            snapshotCaptureIDs.remove(window.id)
+            return
+        }
+        let generation = snapshotGeneration
+        onCapturePinnedSnapshot(window) { [weak self] image in
+            guard let self else { return }
+            self.snapshotCaptureIDs.remove(window.id)
+            guard self.isStarted,
+                  generation == self.snapshotGeneration,
+                  self.configuration.previewMode == .pinnedSnapshot,
+                  self.pinnedWindows.contains(where: { $0.id == window.id })
+            else { return }
+            guard let image else {
+                self.pinnedSnapshotMessages[window.id] = DragMonitorStatus.previewUnavailable.message
+                if self.activePreviewID == window.id {
+                    self.previewMessage = DragMonitorStatus.previewUnavailable.message
+                    self.showPreviewPanel()
+                }
+                return
+            }
+            self.pinnedSnapshots[window.id] = image
+            self.pinnedSnapshotMessages.removeValue(forKey: window.id)
+            if self.activePreviewID == window.id {
+                self.previewImage = image
+                self.previewMessage = nil
+                self.showPreviewPanel()
+            }
+        }
+    }
+
+    func setActivationError(message: String?, requiresAccessibility: Bool) {
+        activationErrorMessage = message
+        activationRequiresAccessibility = requiresAccessibility
+        updatePanelContent()
+    }
+
+    func setPinningStatus(_ status: DragMonitorStatus) {
+        pinningStatus = status
+        switch status {
+        case .inputMonitoringRequired, .accessibilityDenied, .eventTapUnavailable, .eventTapDisabled:
+            pinningMessage = status.localizedMessage(language: configuration.language)
+            updatePanelContent()
+        case .windowNotPinned, .windowNoLongerAvailable, .windowAlreadyPinned:
+            pinningMessage = status.localizedMessage(language: configuration.language)
+            updatePanelContent()
+            show()
+        case .listening:
+            pinningMessage = nil
+            updatePanelContent()
+        default:
+            break
+        }
+    }
+
+    private func updatePanelContent() {
+        guard activeResizeHandle == nil else { return }
+        panel?.apply(
+            configuration,
+            pinnedWindows: pinnedWindows,
+            onActivateWindow: { [weak self] window in self?.onActivateWindow?(window) },
+            activationErrorMessage: activationErrorMessage,
+            activationRequiresAccessibility: activationRequiresAccessibility,
+            pinningMessage: pinningMessage,
+            onOpenAccessibilitySettings: { [weak self] in self?.onOpenAccessibilitySettings?() },
+            onPreviewEntered: { [weak self] window in self?.previewEntered(window) },
+            onPreviewExited: { [weak self] in self?.previewExited() },
+            onRetryWindow: { [weak self] window in
+                if window.availability == .needsReattachment {
+                    self?.onChooseReattachment?(window)
+                } else {
+                    self?.onRetryWindow?(window)
+                }
+            },
+            onRemoveWindow: { [weak self] window in self?.onRemoveWindow?(window) },
+            onReorderWindows: { [weak self] from, to in self?.onReorderWindows?(from, to) },
+            onMovePanel: { [weak self] translation in self?.movePanel(by: translation) ?? () },
+            onMoveDragStarted: { [weak self] in self?.beginMovingPanel() },
+            onResizePanel: { [weak self] handle, translation in self?.resizePanel(handle: handle, by: translation) ?? () }
+        )
+    }
+
+    private func previewEntered(_ window: PinnedWindow) {
+        guard window.availability == .available else { return }
+        cancelPreviewStopTask()
+        guard activePreviewID != window.id else { return }
+        cancelPreviewStartTask()
+        previewGeneration &+= 1
+        let generation = previewGeneration
+        activePreviewID = window.id
+        previewStartTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+            } catch {
+                return
+            }
+            guard let self, self.previewGeneration == generation else { return }
+            self.previewStartTask = nil
+            self.previewImage = nil
+            self.previewMessage = DockStrings.text(.loadingPreview, language: self.configuration.language)
+            self.showPreviewPanel()
+            let deliver: (CGImage?) -> Void = { [weak self] image in
+                guard let self, self.previewGeneration == generation else { return }
+                self.previewImage = image
+                self.previewMessage = image == nil ? DragMonitorStatus.previewUnavailable.message : nil
+                self.showPreviewPanel()
+            }
+            if self.configuration.previewMode == .pinnedSnapshot {
+                if let snapshot = self.pinnedSnapshots[window.id] {
+                    deliver(snapshot)
+                } else if let message = self.pinnedSnapshotMessages[window.id] {
+                    self.previewMessage = message
+                    self.showPreviewPanel()
+                } else {
+                    self.previewMessage = DockStrings.text(.capturingPreview, language: self.configuration.language)
+                    self.showPreviewPanel()
+                    self.captureSnapshotForPinnedWindow(window)
+                }
+            } else {
+                self.onPreviewWindow?(window, deliver)
+            }
+        }
+    }
+
+    private func previewExited() {
+        cancelPreviewStopTask()
+        if previewStartTask != nil {
+            previewGeneration &+= 1
+            activePreviewID = nil
+            cancelPreviewStartTask()
+            previewImage = nil
+            previewMessage = nil
+            return
+        }
+        let generation = previewGeneration
+        previewStopTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(180))
+            } catch {
+                return
+            }
+            guard let self, self.previewGeneration == generation else { return }
+            self.stopPreview()
+        }
+    }
+
+    private func cancelPreviewStartTask() {
+        previewStartTask?.cancel()
+        previewStartTask = nil
+    }
+
+    private func cancelPreviewStopTask() {
+        previewStopTask?.cancel()
+        previewStopTask = nil
+    }
+
+    private func stopPreview() {
+        let wasPreviewActive = activePreviewID != nil || previewPanel != nil
+        previewGeneration &+= 1
+        activePreviewID = nil
+        cancelPreviewStartTask()
+        cancelPreviewStopTask()
+        onStopPreview?()
+        previewImage = nil
+        previewMessage = nil
+        previewPanel?.orderOut(nil)
+        previewPanel = nil
+        if wasPreviewActive && isStarted {
+            apply(revealState.handle(.previewExited(
+                autoHide: configuration.autoHide,
+                delay: configuration.hideDelay
+            )))
+        }
+    }
+
+    func stopActivePreview() {
+        stopPreview()
+    }
+
+    private func showPreviewPanel() {
+        guard let screen = currentDockScreen() else { return }
+        let activeWindow = pinnedWindows.first { $0.id == activePreviewID }
+        let appName = activeWindow?.processIdentifier
+            .flatMap { NSRunningApplication(processIdentifier: pid_t($0))?.localizedName }
+            ?? activeWindow?.displayLabel
+        if previewPanel == nil {
+            previewPanel = WindowPreviewPanel()
+            previewPanel?.onPointerEntered = { [weak self] in
+                self?.previewPointerEntered()
+            }
+            previewPanel?.onPointerExited = { [weak self] in
+                self?.previewPointerExited()
+            }
+        }
+        let previewMessageText = previewMessage == DragMonitorStatus.previewUnavailable.message
+            ? DockStrings.text(.previewUnavailableStatus, language: configuration.language)
+            : previewMessage
+        previewPanel?.update(
+            image: previewImage,
+            message: previewMessageText,
+            showsSettingsButton: previewMessage == DragMonitorStatus.previewUnavailable.message,
+            appName: appName,
+            windowTitle: activeWindow?.title,
+            showsWindowTitle: true,
+            language: configuration.language,
+            dockFrame: panel?.frame ?? .zero,
+            visibleFrame: screen.visibleFrame,
+            edge: configuration.edge,
+            onPointerEntered: { [weak self] in self?.previewPointerEntered() },
+            onPointerExited: { [weak self] in self?.previewPointerExited() },
+            onOpenScreenRecordingSettings: { [weak self] in self?.onOpenScreenRecordingSettings?() }
+        )
+    }
+
+    var windowDiscoveryBounds: CGRect {
+        guard let panel, let screen = panel.screen ?? screenForPointer(),
+              let geometry = displayGeometry(for: screen) else { return .zero }
+        let frame = panel.frame
+        return geometry.coreGraphicsRect(fromAppKit: frame)
+    }
+}
