@@ -115,8 +115,7 @@ struct SettingsView: View {
                     openSettings: environment.openScreenRecordingSettings
                 )
                 Button(t(.refreshStatus)) {
-                    environment.refreshPermissionStatuses()
-                    environment.refreshWindowPinningPermission()
+                    environment.refreshPermissionStatusAndRetry()
                 }
             }
 
@@ -140,10 +139,10 @@ struct SettingsView: View {
         .frame(width: 560, height: 680)
         .padding()
         .onAppear {
-            environment.refreshPermissionStatuses()
+            environment.refreshPermissionStatusAndRetry()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            environment.refreshPermissionStatuses()
+            environment.refreshPermissionStatusAndRetry()
         }
     }
 

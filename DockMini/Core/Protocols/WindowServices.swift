@@ -47,7 +47,8 @@ protocol WindowDragMonitoring {
 
 @MainActor
 protocol PermissionManaging {
-    func accessibilityTrusted(prompt: Bool) -> Bool
+    func accessibilityAuthorized() -> Bool
+    func requestAccessibilityAccess() -> Bool
     func openAccessibilitySettings()
     func inputMonitoringAuthorized() -> Bool
     func requestInputMonitoringAccess() -> Bool

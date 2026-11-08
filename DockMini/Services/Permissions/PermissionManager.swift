@@ -6,15 +6,20 @@ import os
 @MainActor
 final class PermissionManager: PermissionManaging {
     private let logger = Logger(subsystem: "com.dockmini.app", category: "permissions")
-    private var inputMonitoringFallbackTask: Task<Void, Never>?
 
-    func accessibilityTrusted(prompt: Bool) -> Bool {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
-        return AXIsProcessTrustedWithOptions(options)
+    func accessibilityAuthorized() -> Bool {
+        AXIsProcessTrusted()
+    }
+
+    func requestAccessibilityAccess() -> Bool {
+        guard !accessibilityAuthorized() else { return true }
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+        return accessibilityAuthorized()
     }
 
     func openAccessibilitySettings() {
-        openPrivacySettings(pane: "Privacy_Accessibility")
+        openPrivacySettings(pane: .accessibility)
     }
 
     func inputMonitoringAuthorized() -> Bool {
@@ -22,25 +27,14 @@ final class PermissionManager: PermissionManaging {
     }
 
     func requestInputMonitoringAccess() -> Bool {
+        guard !inputMonitoringAuthorized() else { return true }
         NSApp.activate(ignoringOtherApps: true)
-        let isAuthorized = CGRequestListenEventAccess()
-        inputMonitoringFallbackTask?.cancel()
-        guard !isAuthorized else { return inputMonitoringAuthorized() }
-
-        inputMonitoringFallbackTask = Task { @MainActor [weak self] in
-            for _ in 0..<10 {
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                guard !Task.isCancelled, let self else { return }
-                if self.inputMonitoringAuthorized() { return }
-            }
-            guard let self else { return }
-            self.openInputMonitoringSettings()
-        }
+        _ = CGRequestListenEventAccess()
         return inputMonitoringAuthorized()
     }
 
     func openInputMonitoringSettings() {
-        openPrivacySettings(pane: "Privacy_ListenEvent")
+        openPrivacySettings(pane: .inputMonitoring)
     }
 
     func screenRecordingAuthorized() -> Bool {
@@ -48,22 +42,41 @@ final class PermissionManager: PermissionManaging {
     }
 
     func requestScreenRecordingAccess() -> Bool {
-        CGRequestScreenCaptureAccess()
+        guard !screenRecordingAuthorized() else { return true }
+        _ = CGRequestScreenCaptureAccess()
+        return screenRecordingAuthorized()
     }
 
     func openScreenRecordingSettings() {
-        openPrivacySettings(pane: "Privacy_ScreenCapture")
+        openPrivacySettings(pane: .screenRecording)
     }
 
-    private func openPrivacySettings(pane: String) {
-        guard let settingsURL = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(pane)") else {
-            logger.error("Unable to construct System Settings privacy URL")
+    private func openPrivacySettings(pane: PrivacySettingsPane) {
+        let urls = PrivacySettingsURLBuilder.urls(
+            for: pane,
+            macOSMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        )
+        guard !urls.isEmpty else {
+            logger.error("Unable to construct System Settings URLs")
             return
         }
-        guard NSWorkspace.shared.open(settingsURL) else {
-            logger.error("Unable to open the requested System Settings privacy pane")
-            return
-        }
+        openSettingsURL(urls, at: 0)
     }
 
+    private func openSettingsURL(_ urls: [URL], at index: Int) {
+        guard urls.indices.contains(index) else {
+            logger.error("Unable to open System Settings or its privacy pane")
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.open(urls[index], configuration: configuration) { [weak self] _, error in
+            guard let error else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.logger.error("System Settings URL failed: \(error.localizedDescription, privacy: .public)")
+                self.openSettingsURL(urls, at: index + 1)
+            }
+        }
+    }
 }

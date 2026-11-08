@@ -4,8 +4,9 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Separate non-prompting permission status checks from explicit authorization requests; add bounded status refresh and macOS-compatible System Settings URL fallbacks.
 - Unify pinned-item dragging so crossing another item reorders it and releasing outside the panel removes it, avoiding competing drag/drop recognizers.
-- Prevent an empty Settings window at launch, avoid duplicate SwiftUI status items, and explicitly launch current System Settings before navigating to privacy panes.
+- Prevent an empty Settings window at launch and avoid duplicate SwiftUI status items.
 - Suppress the SwiftUI Settings scene's launch presentation, host the actual settings view, and route privacy settings through the current Privacy & Security extension.
 - Clarify Input Monitoring process authorization versus list membership, retain its Settings route when authorized, show the active app bundle path, and refresh/retry monitoring on focus return.
 - Add a test runner that selects an installed Xcode toolchain when the active Command Line Tools SDK lacks XCTest.

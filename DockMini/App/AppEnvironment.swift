@@ -27,6 +27,7 @@ final class AppEnvironment: ObservableObject {
     private var pinningWasRequested = false
     private var previousApplicationToken: NSObjectProtocol?
     private var previousFrontmostProcessIdentifier: Int32?
+    private var permissionStatusRefreshTask: Task<Void, Never>?
 
     init() {
         if let data = UserDefaults.standard.data(forKey: "dockMini.configuration"),
@@ -140,7 +141,7 @@ final class AppEnvironment: ObservableObject {
             dockController.setPinningStatus(dragMonitorStatus)
             return
         }
-        guard permissionManager.accessibilityTrusted(prompt: false) else {
+        guard permissionManager.accessibilityAuthorized() else {
             dragMonitor.stop()
             windowObservation.stop()
             dragMonitorStatus = .accessibilityDenied
@@ -189,26 +190,41 @@ final class AppEnvironment: ObservableObject {
     }
 
     func refreshPermissionStatuses() {
+        let wasInputMonitoringAuthorized = isInputMonitoringAuthorized
+        let wasAccessibilityAuthorized = isAccessibilityAuthorized
         isInputMonitoringAuthorized = permissionManager.inputMonitoringAuthorized()
-        isAccessibilityAuthorized = permissionManager.accessibilityTrusted(prompt: false)
+        isAccessibilityAuthorized = permissionManager.accessibilityAuthorized()
         isScreenRecordingAuthorized = permissionManager.screenRecordingAuthorized()
+        if wasInputMonitoringAuthorized != isInputMonitoringAuthorized ||
+            wasAccessibilityAuthorized != isAccessibilityAuthorized {
+            refreshWindowPinningPermission()
+        }
     }
 
     func requestInputMonitoringPermission() {
         _ = permissionManager.requestInputMonitoringAccess()
         refreshPermissionStatuses()
         refreshWindowPinningPermission()
+        schedulePermissionStatusRefresh()
     }
 
     func requestAccessibilityPermission() {
-        _ = permissionManager.accessibilityTrusted(prompt: true)
+        _ = permissionManager.requestAccessibilityAccess()
         refreshPermissionStatuses()
         refreshWindowPinningPermission()
+        schedulePermissionStatusRefresh()
     }
 
     func requestScreenRecordingPermission() {
         _ = permissionManager.requestScreenRecordingAccess()
         refreshPermissionStatuses()
+        schedulePermissionStatusRefresh()
+    }
+
+    func refreshPermissionStatusAndRetry() {
+        refreshPermissionStatuses()
+        refreshWindowPinningPermission()
+        schedulePermissionStatusRefresh()
     }
 
     func openInputMonitoringSettings() {
@@ -225,8 +241,27 @@ final class AppEnvironment: ObservableObject {
 
     func applicationDidBecomeActive() {
         refreshPermissionStatuses()
+        schedulePermissionStatusRefresh()
         guard pinningWasRequested else { return }
         startWindowPinning()
+    }
+
+    private func schedulePermissionStatusRefresh() {
+        permissionStatusRefreshTask?.cancel()
+        permissionStatusRefreshTask = Task { @MainActor [weak self] in
+            for _ in 0..<20 {
+                do {
+                    try await Task.sleep(for: .milliseconds(500))
+                } catch {
+                    return
+                }
+                guard let self else { return }
+                self.refreshPermissionStatuses()
+                if self.isInputMonitoringAuthorized && self.isAccessibilityAuthorized && self.isScreenRecordingAuthorized {
+                    return
+                }
+            }
+        }
     }
 
     func removePinnedWindow(id: UUID) {
@@ -253,7 +288,7 @@ final class AppEnvironment: ObservableObject {
 
     func addFrontmostWindow() {
         Task { @MainActor in
-            guard permissionManager.accessibilityTrusted(prompt: false) else {
+            guard permissionManager.accessibilityAuthorized() else {
                 activationErrorMessage = localized(.activeWindowAccessibilityRequired)
                 activationRequiresAccessibility = true
                 dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: true)
@@ -424,6 +459,8 @@ final class AppEnvironment: ObservableObject {
     }
 
     func shutdown() {
+        permissionStatusRefreshTask?.cancel()
+        permissionStatusRefreshTask = nil
         pinningWasRequested = false
         dragMonitor.stop()
         windowObservation.stop()

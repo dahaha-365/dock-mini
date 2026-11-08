@@ -46,12 +46,10 @@ final class SettingsWindowController: NSWindowController {
 
 extension SettingsWindowController: NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
-        environment.refreshPermissionStatuses()
-        environment.refreshWindowPinningPermission()
+        environment.refreshPermissionStatusAndRetry()
     }
 
     func windowDidBecomeMain(_ notification: Notification) {
-        environment.refreshPermissionStatuses()
-        environment.refreshWindowPinningPermission()
+        environment.refreshPermissionStatusAndRetry()
     }
 }

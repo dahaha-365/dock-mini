@@ -175,6 +175,20 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertTrue(DockItemDragResolver.shouldRemove(at: CGPoint(x: 180, y: 300), panelFrame: panelFrame))
     }
 
+    func testPrivacySettingsURLsPreferCurrentPaneAndFallBackForOlderSystems() {
+        let modern = PrivacySettingsURLBuilder.urls(for: .inputMonitoring, macOSMajorVersion: 27)
+        let legacy = PrivacySettingsURLBuilder.urls(for: .inputMonitoring, macOSMajorVersion: 13)
+
+        XCTAssertEqual(modern.first?.absoluteString, "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent")
+        XCTAssertEqual(legacy.first?.absoluteString, "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
+        XCTAssertEqual(legacy.dropFirst().first, modern.first)
+        XCTAssertEqual(modern.last?.absoluteString, "x-apple.systempreferences:")
+        XCTAssertEqual(legacy.last?.absoluteString, "x-apple.systempreferences:")
+
+        XCTAssertEqual(PrivacySettingsURLBuilder.urls(for: .accessibility, macOSMajorVersion: 27).first?.absoluteString, "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")
+        XCTAssertEqual(PrivacySettingsURLBuilder.urls(for: .screenRecording, macOSMajorVersion: 27).first?.absoluteString, "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture")
+    }
+
     func testConfigurationClampsValuesToSupportedRanges() {
         let configuration = DockConfiguration(
             dockLength: 900,

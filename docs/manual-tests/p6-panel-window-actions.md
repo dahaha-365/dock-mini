@@ -2,7 +2,7 @@
 
 Run on physical Apple Silicon macOS. Verify with ordinary non-sensitive windows and record only scenario/pass-fail, OS and app versions.
 
-Launch Dock Mini and confirm pin monitoring starts automatically when permissions are already granted. On a first install, confirm startup does not request Input Monitoring. In Settings, click Request and confirm macOS either presents its prompt or Dock Mini opens the Input Monitoring pane after a short unauthorized grace period. Accessibility remains a separate permission flow. After denying either permission, confirm relaunch does not repeatedly prompt and the status explains where to enable access and retry.
+Launch Dock Mini and confirm pin monitoring starts automatically when permissions are already granted. On a first install, confirm startup does not request Input Monitoring. In Settings, click Request and confirm macOS may present its prompt, status refreshes without repeated requests, and Settings is not opened automatically. Use the separate Open Settings button to navigate to a privacy pane; verify the root fallback when a deep link cannot be handled. Accessibility remains a separate permission flow. After denying a permission, confirm relaunch does not repeatedly prompt and the status explains where to enable access and retry.
 
 Launch Dock Mini twice from the same installed app bundle. Confirm only one menu-bar item and dock panel exist, the second process exits promptly, and the first instance keeps pinning functional. Quit the first instance, launch again, and confirm the lock was released.
 
