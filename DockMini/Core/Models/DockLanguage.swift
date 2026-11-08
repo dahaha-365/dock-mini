@@ -130,6 +130,8 @@ enum DockStrings {
         case windowNumber
         case restoreSelectedWindow
         case permissionPromptHelp
+        case permissionClientPath
+        case processAuthorized
     }
 
     private static let translations: [DockLanguage: [Key: String]] = [
@@ -171,7 +173,9 @@ enum DockStrings {
 
     private static let supplementalTranslations: [DockLanguage: [Key: String]] = [
         .englishUS: [
-            .permissionPromptHelp: "If Dock Mini is missing from Input Monitoring, open Settings, click +, and add the packaged Dock Mini.app from Applications. Do not authorize the SwiftPM executable.",
+            .permissionPromptHelp: "Core Graphics can report access for this running process, but macOS provides no API to check whether Dock Mini appears in the Input Monitoring list. If it is missing, use Open Settings, click +, add the Dock Mini.app at the path below, enable it, then quit and reopen Dock Mini. Do not add the SwiftPM executable. The Request button alone may not add the app to the list.",
+            .permissionClientPath: "Current app path",
+            .processAuthorized: "Process authorized",
             .activeWindowAccessibilityRequired: "Accessibility access is required to add the active window.",
             .noActiveAppWindow: "No active app window is available to pin.",
             .alreadyPinned: "This window is already pinned.",
@@ -193,7 +197,9 @@ enum DockStrings {
             .untitled: "Untitled", .windowNumber: "Window %d", .restoreSelectedWindow: "Restore Selected Window"
         ],
         .simplifiedChinese: [
-            .permissionPromptHelp: "如果输入监控列表里没有 Dock Mini，请打开设置，点“+”，从“应用程序”中添加已打包的 Dock Mini.app。不要授权 SwiftPM 可执行文件。",
+            .permissionPromptHelp: "Core Graphics 只能报告当前进程是否有权限；macOS 没有公开 API 可查询 Dock Mini 是否出现在输入监控列表中。如果列表里没有，请点“打开设置”，点击“+”添加下方路径对应的 Dock Mini.app 并启用，然后完全退出并重新打开 Dock Mini。不要添加 SwiftPM 可执行文件。“申请”按钮本身不一定会将应用加入列表。",
+            .permissionClientPath: "当前应用路径",
+            .processAuthorized: "当前进程已授权",
             .activeWindowAccessibilityRequired: "添加当前窗口需要辅助功能权限。",
             .noActiveAppWindow: "没有可固定的当前应用窗口。",
             .alreadyPinned: "此窗口已固定。",
@@ -215,7 +221,9 @@ enum DockStrings {
             .untitled: "未命名", .windowNumber: "窗口 %d", .restoreSelectedWindow: "恢复所选窗口"
         ],
         .french: [
-            .permissionPromptHelp: "Si Dock Mini n’apparaît pas dans Surveillance des entrées, ouvrez Réglages, cliquez sur + et ajoutez l’app Dock Mini.app depuis Applications. N’autorisez pas l’exécutable SwiftPM.",
+            .permissionPromptHelp: "Core Graphics indique uniquement si le processus actuel a accès ; macOS ne fournit pas d’API publique pour vérifier la présence de Dock Mini dans la liste. S’il manque, ouvrez les réglages, cliquez sur +, ajoutez l’app Dock Mini.app du chemin ci-dessous, activez-la, puis quittez et relancez Dock Mini. Le bouton Demander ne l’ajoute pas forcément à la liste.",
+            .permissionClientPath: "Chemin de l’app actuelle",
+            .processAuthorized: "Processus autorisé",
             .activeWindowAccessibilityRequired: "L’accès à l’accessibilité est requis pour ajouter la fenêtre active.",
             .noActiveAppWindow: "Aucune fenêtre active de l’app à épingler.",
             .alreadyPinned: "Cette fenêtre est déjà épinglée.",
@@ -237,7 +245,9 @@ enum DockStrings {
             .untitled: "Sans titre", .windowNumber: "Fenêtre %d", .restoreSelectedWindow: "Restaurer la fenêtre choisie"
         ],
         .german: [
-            .permissionPromptHelp: "Wenn Dock Mini nicht unter Eingabeüberwachung erscheint, öffne die Einstellungen, klicke auf + und füge Dock Mini.app aus Programme hinzu. Autorisiere nicht die SwiftPM-Datei.",
+            .permissionPromptHelp: "„Autorisiert“ bedeutet, dass Core Graphics dem aktuellen Prozess Zugriff meldet; macOS bietet keine öffentliche API, um den Listeneintrag zu prüfen. Falls Dock Mini fehlt, öffne die Einstellungen, klicke auf +, füge die unten angezeigte Dock Mini.app hinzu, aktiviere sie und starte Dock Mini neu. Autorisiere nicht die SwiftPM-Datei.",
+            .permissionClientPath: "Pfad der aktuellen App",
+            .processAuthorized: "Prozess autorisiert",
             .activeWindowAccessibilityRequired: "Zum Hinzufügen des aktiven Fensters ist Bedienungshilfen-Zugriff erforderlich.",
             .noActiveAppWindow: "Kein aktives App-Fenster zum Anheften verfügbar.",
             .alreadyPinned: "Dieses Fenster ist bereits angeheftet.",
@@ -259,7 +269,9 @@ enum DockStrings {
             .untitled: "Ohne Titel", .windowNumber: "Fenster %d", .restoreSelectedWindow: "Ausgewähltes Fenster wiederherstellen"
         ],
         .spanish: [
-            .permissionPromptHelp: "Si Dock Mini no aparece en Supervisión de entrada, abre Ajustes, pulsa + y añade Dock Mini.app desde Aplicaciones. No autorices el ejecutable de SwiftPM.",
+            .permissionPromptHelp: "“Autorizado” significa que Core Graphics informa acceso para este proceso; macOS no ofrece una API pública para comprobar si aparece en la lista. Si Dock Mini no aparece, abre Ajustes, pulsa +, añade la Dock Mini.app indicada abajo, actívala y reinicia Dock Mini. No autorices el ejecutable de SwiftPM.",
+            .permissionClientPath: "Ruta de la app actual",
+            .processAuthorized: "Proceso autorizado",
             .activeWindowAccessibilityRequired: "Se requiere acceso de Accesibilidad para añadir la ventana activa.",
             .noActiveAppWindow: "No hay ninguna ventana activa de la app para fijar.",
             .alreadyPinned: "Esta ventana ya está fijada.",
@@ -281,7 +293,9 @@ enum DockStrings {
             .untitled: "Sin título", .windowNumber: "Ventana %d", .restoreSelectedWindow: "Restaurar ventana seleccionada"
         ],
         .japanese: [
-            .permissionPromptHelp: "入力監視に Dock Mini が表示されない場合は、設定を開き、「+」からアプリケーション内の Dock Mini.app を追加してください。SwiftPM 実行ファイルは許可しないでください。",
+            .permissionPromptHelp: "「許可済み」は Core Graphics が現在のプロセスのアクセスを報告している状態です。macOS にはリストへの表示を確認する公開 API がありません。Dock Mini が一覧にない場合は、「設定を開く」から「+」を押し、下に表示された Dock Mini.app を追加して有効にし、Dock Mini を終了して再起動してください。SwiftPM 実行ファイルは許可しないでください。",
+            .permissionClientPath: "現在のアプリのパス",
+            .processAuthorized: "現在のプロセスは許可済み",
             .activeWindowAccessibilityRequired: "アクティブなウィンドウの追加にはアクセシビリティ許可が必要です。",
             .noActiveAppWindow: "固定できるアクティブなアプリウィンドウがありません。",
             .alreadyPinned: "このウィンドウはすでに固定されています。",

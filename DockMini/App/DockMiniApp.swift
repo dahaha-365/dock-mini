@@ -3,19 +3,19 @@ import SwiftUI
 @main
 struct DockMiniApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var environment = AppEnvironment()
+    @StateObject private var environment: AppEnvironment
+
+    init() {
+        let environment = AppEnvironment()
+        _environment = StateObject(wrappedValue: environment)
+        appDelegate.bind(environment: environment)
+    }
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuBarContent()
-                .environmentObject(environment)
+        MenuBarExtra(isInserted: .constant(false)) {
+            EmptyView()
         } label: {
-            Label("Dock Mini", systemImage: "macwindow")
-                .onAppear {
-                    appDelegate.startDockMini(using: environment)
-                }
+            EmptyView()
         }
-        .menuBarExtraStyle(.menu)
-        .environment(\.locale, Locale(identifier: environment.configuration.language.rawValue))
     }
 }

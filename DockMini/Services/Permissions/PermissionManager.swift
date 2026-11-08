@@ -1,9 +1,11 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import os
 
 @MainActor
 final class PermissionManager: PermissionManaging {
+    private let logger = Logger(subsystem: "com.dockmini.app", category: "permissions")
     private var inputMonitoringFallbackTask: Task<Void, Never>?
 
     func accessibilityTrusted(prompt: Bool) -> Bool {
@@ -12,10 +14,7 @@ final class PermissionManager: PermissionManaging {
     }
 
     func openAccessibilitySettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else {
-            return
-        }
-        NSWorkspace.shared.open(url)
+        openPrivacySettings(pane: "Privacy_Accessibility")
     }
 
     func inputMonitoringAuthorized() -> Bool {
@@ -26,24 +25,22 @@ final class PermissionManager: PermissionManaging {
         NSApp.activate(ignoringOtherApps: true)
         let isAuthorized = CGRequestListenEventAccess()
         inputMonitoringFallbackTask?.cancel()
-        guard !isAuthorized else { return true }
+        guard !isAuthorized else { return inputMonitoringAuthorized() }
 
         inputMonitoringFallbackTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            guard !Task.isCancelled,
-                  let self,
-                  !self.inputMonitoringAuthorized()
-            else { return }
+            for _ in 0..<10 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard !Task.isCancelled, let self else { return }
+                if self.inputMonitoringAuthorized() { return }
+            }
+            guard let self else { return }
             self.openInputMonitoringSettings()
         }
-        return false
+        return inputMonitoringAuthorized()
     }
 
     func openInputMonitoringSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") else {
-            return
-        }
-        NSWorkspace.shared.open(url)
+        openPrivacySettings(pane: "Privacy_ListenEvent")
     }
 
     func screenRecordingAuthorized() -> Bool {
@@ -55,10 +52,18 @@ final class PermissionManager: PermissionManaging {
     }
 
     func openScreenRecordingSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else {
+        openPrivacySettings(pane: "Privacy_ScreenCapture")
+    }
+
+    private func openPrivacySettings(pane: String) {
+        guard let settingsURL = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(pane)") else {
+            logger.error("Unable to construct System Settings privacy URL")
             return
         }
-        NSWorkspace.shared.open(url)
+        guard NSWorkspace.shared.open(settingsURL) else {
+            logger.error("Unable to open the requested System Settings privacy pane")
+            return
+        }
     }
 
 }

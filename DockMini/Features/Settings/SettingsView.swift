@@ -83,22 +83,30 @@ struct SettingsView: View {
             Section(t(.windowPinning)) {
                 Text(environment.dragMonitorStatus.localizedMessage(language: environment.configuration.language))
                     .foregroundStyle(.secondary)
-                if !environment.isInputMonitoringAuthorized {
-                    Text(t(.permissionPromptHelp))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                Text(t(.permissionPromptHelp))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(alignment: .top, spacing: 4) {
+                    Text("\(t(.permissionClientPath)):")
+                    Text(Bundle.main.bundleURL.path)
+                        .textSelection(.enabled)
                 }
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
                 permissionRow(
                     t(.inputMonitoring),
                     isAuthorized: environment.isInputMonitoringAuthorized,
                     request: environment.requestInputMonitoringPermission,
-                    openSettings: environment.openInputMonitoringSettings
+                    openSettings: environment.openInputMonitoringSettings,
+                    showSettingsWhenAuthorized: true,
+                    authorizedLabel: t(.processAuthorized)
                 )
                 permissionRow(
                     t(.accessibility),
                     isAuthorized: environment.isAccessibilityAuthorized,
                     request: environment.requestAccessibilityPermission,
-                    openSettings: environment.openAccessibilitySettings
+                    openSettings: environment.openAccessibilitySettings,
+                    showSettingsWhenAuthorized: true
                 )
                 permissionRow(
                     t(.screenRecording),
@@ -143,17 +151,21 @@ struct SettingsView: View {
         _ title: String,
         isAuthorized: Bool,
         request: @escaping () -> Void,
-        openSettings: @escaping () -> Void
+        openSettings: @escaping () -> Void,
+        showSettingsWhenAuthorized: Bool = false,
+        authorizedLabel: String? = nil
     ) -> some View {
         HStack {
             Text(title)
             Spacer()
-            Label(isAuthorized ? t(.authorized) : t(.notAuthorized), systemImage: isAuthorized ? "checkmark.circle.fill" : "xmark.circle")
+            Label(isAuthorized ? (authorizedLabel ?? t(.authorized)) : t(.notAuthorized), systemImage: isAuthorized ? "checkmark.circle.fill" : "xmark.circle")
                 .foregroundStyle(isAuthorized ? .green : .secondary)
             if !isAuthorized {
                 Button(t(.request)) { request() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+            }
+            if !isAuthorized || showSettingsWhenAuthorized {
                 Button(t(.openSettings)) { openSettings() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

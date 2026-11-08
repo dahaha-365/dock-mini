@@ -4,7 +4,7 @@
 
 ```bash
 swift build
-swift test
+./scripts/test.sh
 ./scripts/package-app.sh
 ```
 

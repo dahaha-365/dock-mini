@@ -690,6 +690,13 @@ final class DockController: ObservableObject {
             edge: configuration.edge,
             onPointerEntered: { [weak self] in self?.previewPointerEntered() },
             onPointerExited: { [weak self] in self?.previewPointerExited() },
+            onActivateWindow: { [weak self] in
+                guard let self,
+                      let activePreviewID = self.activePreviewID,
+                      let window = self.pinnedWindows.first(where: { $0.id == activePreviewID })
+                else { return }
+                self.onActivateWindow?(window)
+            },
             onOpenScreenRecordingSettings: { [weak self] in self?.onOpenScreenRecordingSettings?() }
         )
     }

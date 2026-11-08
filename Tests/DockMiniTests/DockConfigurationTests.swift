@@ -167,6 +167,14 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertEqual(PinnedWindowOrder.movingItem(in: items, from: 5, to: 1), items)
     }
 
+    func testDockItemDragRemovesOnlyWhenReleasedOutsidePanel() {
+        let panelFrame = CGRect(x: 100, y: 200, width: 80, height: 360)
+
+        XCTAssertFalse(DockItemDragResolver.shouldRemove(at: CGPoint(x: 140, y: 300), panelFrame: panelFrame))
+        XCTAssertTrue(DockItemDragResolver.shouldRemove(at: CGPoint(x: 90, y: 300), panelFrame: panelFrame))
+        XCTAssertTrue(DockItemDragResolver.shouldRemove(at: CGPoint(x: 180, y: 300), panelFrame: panelFrame))
+    }
+
     func testConfigurationClampsValuesToSupportedRanges() {
         let configuration = DockConfiguration(
             dockLength: 900,

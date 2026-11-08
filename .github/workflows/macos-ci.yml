@@ -16,4 +16,4 @@ jobs:
       - name: Build arm64
         run: swift build --arch arm64
       - name: Test
-        run: swift test
+        run: ./scripts/test.sh

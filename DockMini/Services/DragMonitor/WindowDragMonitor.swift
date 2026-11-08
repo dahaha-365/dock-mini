@@ -13,6 +13,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
     private var candidateAtPoint: ((CGPoint) -> WindowCandidate?)?
     private var isCurrent: ((WindowCandidate) -> Bool)?
     private var isDropTarget: ((CGPoint) -> Bool)?
+    private var shouldIgnoreDragOrigin: ((CGPoint) -> Bool)?
     private var onDragLocation: ((CGPoint) -> Void)?
     private var dragSession = WindowDragSession()
 
@@ -20,6 +21,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
         candidateAtPoint: @escaping (CGPoint) -> WindowCandidate?,
         isCurrent: @escaping (WindowCandidate) -> Bool,
         isDropTarget: @escaping (CGPoint) -> Bool,
+        shouldIgnoreDragOrigin: @escaping (CGPoint) -> Bool,
         onDragLocation: @escaping (CGPoint) -> Void,
         onDrop: @escaping (WindowCandidate) -> WindowPinResult,
         onStatusChange: @escaping (DragMonitorStatus) -> Void
@@ -28,6 +30,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
         self.candidateAtPoint = candidateAtPoint
         self.isCurrent = isCurrent
         self.isDropTarget = isDropTarget
+        self.shouldIgnoreDragOrigin = shouldIgnoreDragOrigin
         self.onDragLocation = onDragLocation
         self.onDrop = onDrop
         self.onStatusChange = onStatusChange
@@ -88,6 +91,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
         candidateAtPoint = nil
         isCurrent = nil
         isDropTarget = nil
+        shouldIgnoreDragOrigin = nil
         onDragLocation = nil
         dragSession.reset()
     }
@@ -111,6 +115,11 @@ final class WindowDragMonitor: WindowDragMonitoring {
 
         switch type {
         case .leftMouseDown:
+            guard shouldIgnoreDragOrigin?(location) != true else {
+                dragSession.reset()
+                logger.debug("Ignored drag originating inside the Dock Mini panel")
+                return
+            }
             onStatusChange?(.listening)
             dragSession.begin(at: location, candidate: candidateAtPoint?(location))
         case .leftMouseDragged:

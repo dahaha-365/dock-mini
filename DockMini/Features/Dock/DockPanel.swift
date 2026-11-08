@@ -32,6 +32,7 @@ final class DockPanel: NSPanel {
             onPreviewExited: {},
             onRetryWindow: { _ in },
             onRemoveWindow: { _ in },
+            onDragEnded: { _ in },
             onReorderWindows: { _, _ in },
             onMovePanel: { _ in },
             onMoveDragStarted: {},
@@ -89,6 +90,15 @@ final class DockPanel: NSPanel {
             onPreviewExited: onPreviewExited,
             onRetryWindow: onRetryWindow,
             onRemoveWindow: onRemoveWindow,
+            onDragEnded: { [weak self] window in
+                guard let self,
+                      DockItemDragResolver.shouldRemove(
+                        at: NSEvent.mouseLocation,
+                        panelFrame: self.frame
+                      )
+                else { return }
+                onRemoveWindow(window)
+            },
             onReorderWindows: onReorderWindows,
             onMovePanel: onMovePanel,
             onMoveDragStarted: onMoveDragStarted,
@@ -138,6 +148,30 @@ private final class DockPanelHostingView: NSHostingView<DockPanelContent> {
         addSubview(resizeView)
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let pointInHostingView = superview.map { convert(point, from: $0) } ?? point
+        if resizeView.hitTest(pointInHostingView) != nil {
+            return resizeView
+        }
+        if let moveView = findMoveView(in: self),
+           moveView.isMoveHit(at: pointInHostingView, in: self) {
+            return moveView
+        }
+        return super.hitTest(point)
+    }
+
+    private func findMoveView(in view: NSView) -> DockPanelMoveView.MoveView? {
+        if let moveView = view as? DockPanelMoveView.MoveView {
+            return moveView
+        }
+        for subview in view.subviews {
+            if let moveView = findMoveView(in: subview) {
+                return moveView
+            }
+        }
+        return nil
+    }
+
     override func layout() {
         super.layout()
         resizeView.frame = bounds
@@ -184,10 +218,14 @@ private struct DockPanelContent: View {
     let onPreviewExited: () -> Void
     let onRetryWindow: (PinnedWindow) -> Void
     let onRemoveWindow: (PinnedWindow) -> Void
+    let onDragEnded: (PinnedWindow) -> Void
     let onReorderWindows: (Int, Int) -> Void
     let onMovePanel: (CGSize) -> Void
     let onMoveDragStarted: () -> Void
     let onResizePanel: (DockResizeHandle, CGSize) -> Void
+    @State private var draggedWindowID: UUID?
+    @State private var lastReorderTargetID: UUID?
+    @State private var itemFrames: [UUID: CGRect] = [:]
 
     private func t(_ key: DockStrings.Key) -> String {
         DockStrings.text(key, language: configuration.language)
@@ -214,6 +252,7 @@ private struct DockPanelContent: View {
                     .fill(.regularMaterial)
                 DockPanelMoveView(
                     configuration: configuration,
+                    pinnedWindowCount: pinnedWindows.count,
                     onMovePanel: onMovePanel,
                     onMoveDragStarted: onMoveDragStarted
                 )
@@ -221,6 +260,7 @@ private struct DockPanelContent: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .transaction { transaction in transaction.animation = nil }
+        .onPreferenceChange(DockItemFramePreferenceKey.self) { itemFrames = $0 }
         .onHover { isInside in
             if isInside {
                 onPointerEntered()
@@ -279,14 +319,23 @@ private struct DockPanelContent: View {
                         onPreviewExited()
                     }
                 }
-                .draggable(window.id.uuidString)
-                .dropDestination(for: String.self) { identifiers, _ in
-                    guard let identifier = identifiers.first,
-                          let sourceIndex = pinnedWindows.firstIndex(where: { $0.id.uuidString == identifier })
-                    else { return false }
-                    onReorderWindows(sourceIndex, index)
-                    return true
+                .background {
+                    GeometryReader { geometry in
+                        Color.clear.preference(
+                            key: DockItemFramePreferenceKey.self,
+                            value: [window.id: geometry.frame(in: .global)]
+                        )
+                    }
                 }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                        .onChanged { value in reorderDraggedWindow(window.id, at: value.location) }
+                        .onEnded { _ in
+                            onDragEnded(window)
+                            draggedWindowID = nil
+                            lastReorderTargetID = nil
+                        }
+                )
                 if window.availability == .windowUnavailable {
                     Button(t(.tryAgain)) { onRetryWindow(window) }
                         .font(.caption2)
@@ -334,6 +383,32 @@ private struct DockPanelContent: View {
         return Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
     }
 
+    private func reorderDraggedWindow(_ windowID: UUID, at location: CGPoint) {
+        if draggedWindowID == nil {
+            draggedWindowID = windowID
+        }
+        guard draggedWindowID == windowID else { return }
+        guard let targetWindowID = itemFrames.first(where: { $0.value.contains(location) })?.key else {
+            lastReorderTargetID = nil
+            return
+        }
+        guard lastReorderTargetID != targetWindowID else { return }
+        lastReorderTargetID = targetWindowID
+        guard let sourceIndex = pinnedWindows.firstIndex(where: { $0.id == windowID }),
+              let destinationIndex = pinnedWindows.firstIndex(where: { $0.id == targetWindowID }),
+              sourceIndex != destinationIndex
+        else { return }
+        onReorderWindows(sourceIndex, destinationIndex)
+    }
+
+}
+
+private struct DockItemFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
 }
 
 private final class DockPanelResizeView: NSView {
@@ -341,6 +416,7 @@ private final class DockPanelResizeView: NSView {
     var revealStrip: Double = 4
     var onResize: ((DockResizeHandle, CGSize) -> Void)?
     private var activeHandle: DockResizeHandle?
+    private var lastResizeMouseLocation: NSPoint?
     private var tracking: NSTrackingArea?
 
     override var isFlipped: Bool { true }
@@ -386,20 +462,52 @@ private final class DockPanelResizeView: NSView {
     override func mouseDown(with event: NSEvent) {
         guard let handle = handle(at: convert(event.locationInWindow, from: nil)) else { return }
         activeHandle = handle
+        lastResizeMouseLocation = NSEvent.mouseLocation
         setResizeCursor(for: handle)
         onResize?(handle, .zero)
+        guard let window else {
+            finishResize()
+            return
+        }
+        window.trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: NSEvent.foreverDuration, mode: .eventTracking) { [weak self] trackedEvent, stop in
+            guard let self, let trackedEvent else {
+                stop.pointee = true
+                return
+            }
+            switch trackedEvent.type {
+            case .leftMouseDragged:
+                guard self.activeHandle != nil else {
+                    stop.pointee = true
+                    return
+                }
+                self.updateResize(at: NSEvent.mouseLocation)
+            case .leftMouseUp:
+                self.updateResize(at: NSEvent.mouseLocation)
+                self.finishResize()
+                stop.pointee = true
+            default:
+                break
+            }
+        }
     }
 
-    override func mouseDragged(with event: NSEvent) {
-        guard let activeHandle else { return }
-        onResize?(activeHandle, CGSize(width: event.deltaX, height: -event.deltaY))
-    }
-
-    override func mouseUp(with event: NSEvent) {
+    private func finishResize() {
         guard activeHandle != nil else { return }
         activeHandle = nil
+        lastResizeMouseLocation = nil
         onResize?(.none, .zero)
         NSCursor.arrow.set()
+    }
+
+    private func updateResize(at mouseLocation: NSPoint) {
+        guard let activeHandle, let lastResizeMouseLocation else { return }
+        let delta = CGSize(
+            width: mouseLocation.x - lastResizeMouseLocation.x,
+            height: lastResizeMouseLocation.y - mouseLocation.y
+        )
+        self.lastResizeMouseLocation = mouseLocation
+        guard delta != .zero else { return }
+        onResize?(activeHandle, delta)
     }
 
     private func updateCursor(at point: NSPoint) {
@@ -424,72 +532,125 @@ private final class DockPanelResizeView: NSView {
 
 private struct DockPanelMoveView: NSViewRepresentable {
     let configuration: DockConfiguration
+    let pinnedWindowCount: Int
     let onMovePanel: (CGSize) -> Void
     let onMoveDragStarted: () -> Void
 
     func makeNSView(context: Context) -> MoveView {
         let view = MoveView(frame: .zero)
-        view.update(configuration: configuration, onMovePanel: onMovePanel, onMoveDragStarted: onMoveDragStarted)
+        view.update(configuration: configuration, pinnedWindowCount: pinnedWindowCount, onMovePanel: onMovePanel, onMoveDragStarted: onMoveDragStarted)
         return view
     }
 
     func updateNSView(_ view: MoveView, context: Context) {
-        view.update(configuration: configuration, onMovePanel: onMovePanel, onMoveDragStarted: onMoveDragStarted)
+        view.update(configuration: configuration, pinnedWindowCount: pinnedWindowCount, onMovePanel: onMovePanel, onMoveDragStarted: onMoveDragStarted)
     }
 
     final class MoveView: NSView {
         private var configuration = DockConfiguration()
+        private var pinnedWindowCount = 0
         private var onMovePanel: ((CGSize) -> Void)?
         private var onMoveDragStarted: (() -> Void)?
         private var mouseDownTime: TimeInterval?
-        private var initialLocation: NSPoint?
+        private var initialMouseLocation: NSPoint?
         private var isMovingPanel = false
 
         func update(
             configuration: DockConfiguration,
+            pinnedWindowCount: Int,
             onMovePanel: @escaping (CGSize) -> Void,
             onMoveDragStarted: @escaping () -> Void
         ) {
             self.configuration = configuration
+            self.pinnedWindowCount = pinnedWindowCount
             self.onMovePanel = onMovePanel
             self.onMoveDragStarted = onMoveDragStarted
         }
 
+        func isMoveHit(at point: NSPoint, in hostingView: NSView) -> Bool {
+            isBlankMoveArea(at: convert(point, from: hostingView)) && !isPinnedItem(at: convert(point, from: hostingView))
+        }
+
         override func hitTest(_ point: NSPoint) -> NSView? {
-            guard isBlankMoveArea(at: convert(point, from: superview)) else { return nil }
+            guard isMoveHit(at: convert(point, from: superview), in: superview ?? self) else { return nil }
             return self
         }
 
         override func mouseDown(with event: NSEvent) {
-            initialLocation = convert(event.locationInWindow, from: nil)
+            initialMouseLocation = NSEvent.mouseLocation
             mouseDownTime = event.timestamp
             isMovingPanel = false
+            guard let window else { return }
+            window.trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: NSEvent.foreverDuration, mode: .eventTracking) { [weak self] trackedEvent, stop in
+                guard let self, let trackedEvent else {
+                    stop.pointee = true
+                    return
+                }
+                switch trackedEvent.type {
+                case .leftMouseDragged:
+                    self.handleMove(at: NSEvent.mouseLocation, timestamp: trackedEvent.timestamp)
+                case .leftMouseUp:
+                    self.handleMove(at: NSEvent.mouseLocation, timestamp: trackedEvent.timestamp)
+                    self.finishMoving()
+                    stop.pointee = true
+                default:
+                    break
+                }
+            }
         }
 
-        override func mouseDragged(with event: NSEvent) {
-            guard let initialLocation, let mouseDownTime,
-                  event.timestamp - mouseDownTime >= 0.25
+        private func handleMove(at mouseLocation: NSPoint, timestamp: TimeInterval) {
+            guard let initialMouseLocation, let mouseDownTime,
+                  timestamp - mouseDownTime >= 0.25
             else { return }
             if !isMovingPanel {
                 isMovingPanel = true
                 onMoveDragStarted?()
                 NSCursor.closedHand.set()
             }
-            let current = convert(event.locationInWindow, from: nil)
-            onMovePanel?(CGSize(width: current.x - initialLocation.x, height: current.y - initialLocation.y))
+            onMovePanel?(CGSize(
+                width: mouseLocation.x - initialMouseLocation.x,
+                height: initialMouseLocation.y - mouseLocation.y
+            ))
         }
 
-        override func mouseUp(with event: NSEvent) {
+        private func finishMoving() {
             guard isMovingPanel else {
-                initialLocation = nil
+                initialMouseLocation = nil
                 mouseDownTime = nil
                 return
             }
-            initialLocation = nil
+            initialMouseLocation = nil
             mouseDownTime = nil
             isMovingPanel = false
             NSCursor.arrow.set()
             onMovePanel?(.zero)
+        }
+
+        private func isPinnedItem(at point: NSPoint) -> Bool {
+            guard pinnedWindowCount > 0 else { return false }
+            let iconSize = min(configuration.iconSize, max(configuration.thickness - 20, 20))
+            let cellHeight = iconSize + 18
+            let cellWidth = configuration.edge == .bottom ? 84 : max(configuration.thickness - 20, 28)
+            let totalWidth = configuration.edge == .bottom
+                ? CGFloat(pinnedWindowCount) * 84 + CGFloat(max(0, pinnedWindowCount - 1)) * configuration.itemSpacing
+                : cellWidth
+            let totalHeight = configuration.edge == .bottom
+                ? cellHeight
+                : CGFloat(pinnedWindowCount) * cellHeight + CGFloat(max(0, pinnedWindowCount - 1)) * configuration.itemSpacing
+            let startX = (bounds.width - totalWidth) / 2
+            let startY = (bounds.height - totalHeight) / 2
+            let itemSize = CGSize(width: cellWidth, height: cellHeight)
+            for index in 0..<pinnedWindowCount {
+                let origin: CGPoint
+                if configuration.edge == .bottom {
+                    origin = CGPoint(x: startX + CGFloat(index) * (84 + configuration.itemSpacing), y: startY)
+                } else {
+                    origin = CGPoint(x: startX, y: startY + CGFloat(index) * (cellHeight + configuration.itemSpacing))
+                }
+                if CGRect(origin: origin, size: itemSize).contains(point) { return true }
+            }
+            return false
         }
 
         private func isBlankMoveArea(at point: NSPoint) -> Bool {

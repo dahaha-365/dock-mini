@@ -30,9 +30,11 @@ Dock Mini is a native, Apple-Silicon-only macOS menu-bar utility. It runs as a s
 
 ```bash
 swift build
-swift test
+./scripts/test.sh
 swift run
 ```
+
+`scripts/test.sh` selects an installed full Xcode toolchain for XCTest when the active developer directory is Command Line Tools, whose SDK may not include the XCTest framework.
 
 The Swift Package executable is useful for development. For a distributable `.app`, use:
 

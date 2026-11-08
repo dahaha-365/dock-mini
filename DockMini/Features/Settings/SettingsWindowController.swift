@@ -19,6 +19,7 @@ final class SettingsWindowController: NSWindowController {
             rootView: SettingsView().environmentObject(environment)
         )
         super.init(window: window)
+        window.delegate = self
         window.center()
     }
 
@@ -40,5 +41,17 @@ final class SettingsWindowController: NSWindowController {
 
     override func close() {
         super.close()
+    }
+}
+
+extension SettingsWindowController: NSWindowDelegate {
+    func windowDidBecomeKey(_ notification: Notification) {
+        environment.refreshPermissionStatuses()
+        environment.refreshWindowPinningPermission()
+    }
+
+    func windowDidBecomeMain(_ notification: Notification) {
+        environment.refreshPermissionStatuses()
+        environment.refreshWindowPinningPermission()
     }
 }

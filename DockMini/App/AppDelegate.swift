@@ -5,7 +5,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let logger = Logger(subsystem: "com.dockmini.app", category: "lifecycle")
     private let singleInstanceLock = SingleInstanceLock()
     private var isPrimaryInstance = false
+    private var hasStartedDockMini = false
     var appEnvironment: AppEnvironment?
+    private var menuBarController: MenuBarStatusItemController?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         switch singleInstanceLock.acquire() {
@@ -22,15 +24,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard isPrimaryInstance else { return }
-        // The app is menu-bar-first. The edge panel is owned by AppEnvironment.
         NSApp.setActivationPolicy(.accessory)
+        if let appEnvironment {
+            startDockMini(using: appEnvironment)
+        } else {
+            logger.error("Dock Mini environment was not bound before launch completed")
+        }
         logger.info("Dock Mini launched")
     }
 
     @MainActor
-    func startDockMini(using environment: AppEnvironment) {
-        guard isPrimaryInstance else { return }
+    func bind(environment: AppEnvironment) {
         appEnvironment = environment
+    }
+
+    @MainActor
+    func startDockMini(using environment: AppEnvironment) {
+        guard isPrimaryInstance, !hasStartedDockMini else { return }
+        hasStartedDockMini = true
+        appEnvironment = environment
+        menuBarController = MenuBarStatusItemController(environment: environment)
         environment.startDockPanel()
     }
 

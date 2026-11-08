@@ -159,6 +159,9 @@ final class AppEnvironment: ObservableObject {
             isDropTarget: { [weak self] point in
                 self?.dockController.windowDiscoveryBounds.contains(point) ?? false
             },
+            shouldIgnoreDragOrigin: { [weak self] point in
+                self?.dockController.windowDiscoveryBounds.contains(point) ?? false
+            },
             onDragLocation: { [weak self] point in
                 self?.dockController.updateTargetDisplay(atCoreGraphicsPoint: point)
             },
@@ -221,6 +224,7 @@ final class AppEnvironment: ObservableObject {
     }
 
     func applicationDidBecomeActive() {
+        refreshPermissionStatuses()
         guard pinningWasRequested else { return }
         startWindowPinning()
     }

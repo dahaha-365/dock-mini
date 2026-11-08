@@ -37,6 +37,7 @@ protocol WindowDragMonitoring {
         candidateAtPoint: @escaping (CGPoint) -> WindowCandidate?,
         isCurrent: @escaping (WindowCandidate) -> Bool,
         isDropTarget: @escaping (CGPoint) -> Bool,
+        shouldIgnoreDragOrigin: @escaping (CGPoint) -> Bool,
         onDragLocation: @escaping (CGPoint) -> Void,
         onDrop: @escaping (WindowCandidate) -> WindowPinResult,
         onStatusChange: @escaping (DragMonitorStatus) -> Void

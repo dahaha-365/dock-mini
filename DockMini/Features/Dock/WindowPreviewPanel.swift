@@ -16,6 +16,7 @@ final class WindowPreviewPanel: NSPanel {
             language: .englishUS,
             onPointerEntered: {},
             onPointerExited: {},
+            onActivateWindow: {},
             onOpenScreenRecordingSettings: {}
         ))
         super.init(
@@ -50,6 +51,7 @@ final class WindowPreviewPanel: NSPanel {
         edge: DockEdge,
         onPointerEntered: @escaping () -> Void,
         onPointerExited: @escaping () -> Void,
+        onActivateWindow: @escaping () -> Void,
         onOpenScreenRecordingSettings: @escaping () -> Void
     ) {
         hostingView.rootView = WindowPreviewContent(
@@ -66,6 +68,7 @@ final class WindowPreviewPanel: NSPanel {
             onPointerExited: { [weak self] in
                 self?.onPointerExited?()
             },
+            onActivateWindow: onActivateWindow,
             onOpenScreenRecordingSettings: onOpenScreenRecordingSettings
         )
         let rect = frameForPreview(dockFrame: dockFrame, visibleFrame: visibleFrame, edge: edge)
@@ -116,6 +119,7 @@ private struct WindowPreviewContent: View {
     let language: DockLanguage
     let onPointerEntered: () -> Void
     let onPointerExited: () -> Void
+    let onActivateWindow: () -> Void
     let onOpenScreenRecordingSettings: () -> Void
 
     var body: some View {
@@ -140,6 +144,8 @@ private struct WindowPreviewContent: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onActivateWindow)
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "macwindow")

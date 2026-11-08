@@ -4,5 +4,13 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
-- Center pinned app icons in both dock orientations; expand and register native resize cursor hit zones; use an inline trash icon for menu-bar removal; hide permission actions after authorization and show Input Monitoring guidance only when needed.
+- Unify pinned-item dragging so crossing another item reorders it and releasing outside the panel removes it, avoiding competing drag/drop recognizers.
+- Prevent an empty Settings window at launch, avoid duplicate SwiftUI status items, and explicitly launch current System Settings before navigating to privacy panes.
+- Suppress the SwiftUI Settings scene's launch presentation, host the actual settings view, and route privacy settings through the current Privacy & Security extension.
+- Clarify Input Monitoring process authorization versus list membership, retain its Settings route when authorized, show the active app bundle path, and refresh/retry monitoring on focus return.
+- Add a test runner that selects an installed Xcode toolchain when the active Command Line Tools SDK lacks XCTest.
+- Prevent Dock Mini panel-originating drags from being reported as failed window pins; route blank-area drags to panel movement.
+- Put pinned-window activation and an inline red close-icon removal control in one native menu row; remove the trash icon.
+- Allow clicking a displayed pinned-window preview to activate that exact window through the existing validated activation service.
+- Route resize hit zones explicitly through the panel hosting view so mouse-down reaches the resize handler; capture resize gestures through mouse-up even as the panel moves; center pinned app icons; hide authorized permission actions.
 - Initialize Git conventions for ignored build output, normalized text files, and identifiable, changelog-backed Codex commits.
