@@ -11,6 +11,7 @@ Run on physical Apple Silicon macOS; do not add it to CI because it uses macOS I
 ## Scenarios
 
 - Drag an ordinary window from a cooperating app onto the visible Dock. Confirm one item appears in the Dock and menu-bar panel.
+- Drop a window from a position far from its original location. Confirm Dock Mini restores the original window bounds before the app icon is added to the panel; if Accessibility refuses the move, pinning still succeeds with the existing recoverable status.
 - Drop an ordinary window and a non-window item onto the Dock. Confirm an unrecognized drag reports a recoverable “Window not pinned” state and never creates a false item.
 - Drag a second window from the same app. Confirm a second distinct item appears.
 - Click the menu-bar panel's Remove action for each item and confirm the item disappears from the Dock.
@@ -22,7 +23,7 @@ Run on physical Apple Silicon macOS; do not add it to CI because it uses macOS I
 - Revoke or disable Input Monitoring while the app runs, retry, and confirm the denied status and Settings recovery route.
 - If macOS disables the event tap, confirm the in-progress gesture is discarded and Retry can restore monitoring.
 - Quit Dock Mini during a drag and confirm no process-owned monitoring resource remains.
-- With Split View active, drag a window that is not being handled by macOS's edge-tile affordance onto the Dock. Confirm an ordinary Dock drop pins it if it remains in the session window list. Separately attempt the system Split View edge gesture and confirm Dock Mini does not steal or break that gesture.
+- With Split View active, drag a window that is not being handled by macOS's edge-tile affordance onto the Dock. Confirm an ordinary Dock drop pins it if it remains in the session window list and the original position is restored before its icon appears. Separately attempt the system Split View edge gesture and confirm Dock Mini does not steal or break that gesture. Dock Mini cannot replace macOS's in-progress foreign-window drag with an app-icon drag, and Split View may still own the gesture before Dock Mini receives a drop.
 - Drag a window between Spaces while pinning and confirm transient absence from the on-screen window list does not invalidate an otherwise-current window at drop.
 
 Window matching is intentionally fail-closed. Some applications and protected/system windows may not expose reliable AX information and are expected to be rejected. Multi-monitor behavior remains outside this P2 test.

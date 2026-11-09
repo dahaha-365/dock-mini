@@ -507,6 +507,7 @@ final class AppEnvironment: ObservableObject {
         )
         guard result == .pinned else { return result }
         let pinnedWindow = PinnedWindow(candidate: candidate)
+        let restoredPosition = windowDiscovery.restoreWindowPosition(candidate)
         if let insertionIndex {
             pinnedWindows = PinnedWindowOrder.inserting(pinnedWindow, into: pinnedWindows, at: insertionIndex)
         } else {
@@ -515,18 +516,12 @@ final class AppEnvironment: ObservableObject {
         syncPinnedPersistence()
         updatePersistenceState()
         dockController.updatePinnedWindows(pinnedWindows)
-        Task { @MainActor [weak self] in
-            guard let self,
-                  self.pinnedWindows.contains(where: { $0.id == pinnedWindow.id })
-            else { return }
-            let restoredPosition = self.windowDiscovery.restoreWindowPosition(candidate)
-            if !restoredPosition {
-                self.activationErrorMessage = self.localized(.restorePositionFailed)
-                self.dockController.setActivationError(message: self.activationErrorMessage, requiresAccessibility: false)
-            }
-            if self.configuration.previewMode == .pinnedSnapshot {
-                self.dockController.captureSnapshotForPinnedWindow(pinnedWindow)
-            }
+        if !restoredPosition {
+            activationErrorMessage = localized(.restorePositionFailed)
+            dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+        }
+        if configuration.previewMode == .pinnedSnapshot {
+            dockController.captureSnapshotForPinnedWindow(pinnedWindow)
         }
         return .pinned
     }

@@ -94,7 +94,7 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 - Rejected pin drags provide a bounded actionable reason and never swallow system-owned Split View gestures.
 - A pin missing from the current Space remains recoverable while its owning process is running; only confirmed process termination marks its owner closed.
 - Multi-monitor and Space behavior is tested on physical macOS.
-- Pinning through drag or the menu restores the exact window's original position when Accessibility permits; failure to restore does not invalidate the pin and must be reported.
+- Pinning through drag restores the exact window's original position before publishing its Dock Mini item when Accessibility permits; failure to restore does not invalidate the pin and must be reported. Dock Mini observes, but cannot replace, an arbitrary foreign app's native drag payload, so the in-progress window drag cannot become an app-icon drag through public APIs. Split View may claim the drag before Dock Mini receives the drop.
 - Dock order changes apply to individual pinned window instances and are saved with the optional pin list.
 - Menu-bar actions use a native `NSMenu`; each pinned window has an inline red close-icon button on the same row as its title, and adding a window targets the previously active foreign app, not Dock Mini itself.
 
