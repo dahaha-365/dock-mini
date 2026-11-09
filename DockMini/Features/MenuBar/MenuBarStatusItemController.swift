@@ -173,8 +173,9 @@ private final class PinnedWindowMenuRow: NSView {
         removeButton.frame = NSRect(x: 304, y: 4, width: 26, height: 26)
         removeButton.isBordered = false
         removeButton.bezelStyle = .regularSquare
-        removeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: removeTitle)
-        removeButton.contentTintColor = .systemRed
+        removeButton.title = "❌"
+        removeButton.font = .systemFont(ofSize: 13)
+        removeButton.image = nil
         removeButton.toolTip = removeTitle
         removeButton.setAccessibilityLabel(removeTitle)
         removeButton.target = self
