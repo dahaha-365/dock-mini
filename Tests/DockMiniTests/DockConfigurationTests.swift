@@ -26,6 +26,7 @@ final class DockConfigurationTests: XCTestCase {
             thickness: 72,
             showsWindowTitles: false,
             previewMode: .pinnedSnapshot,
+            previewPanelWidth: 480,
             language: .japanese
         )
         let data = try JSONEncoder().encode(original)
@@ -46,8 +47,52 @@ final class DockConfigurationTests: XCTestCase {
         let configuration = try JSONDecoder().decode(DockConfiguration.self, from: data)
         XCTAssertTrue(configuration.showsWindowTitles)
         XCTAssertEqual(configuration.previewMode, .pinnedSnapshot)
+        XCTAssertEqual(configuration.previewPanelWidth, 360)
         XCTAssertEqual(configuration.edgePosition, 0.5)
         XCTAssertEqual(configuration.language, .englishUS)
+    }
+
+    func testPreviewPanelWidthIsClamped() {
+        XCTAssertEqual(DockConfiguration(previewPanelWidth: 100).previewPanelWidth, DockConfiguration.previewPanelWidthRange.lowerBound)
+        XCTAssertEqual(DockConfiguration(previewPanelWidth: 900).previewPanelWidth, DockConfiguration.previewPanelWidthRange.upperBound)
+        XCTAssertEqual(DockConfiguration(previewPanelWidth: .infinity).previewPanelWidth, DockConfiguration.previewPanelWidthRange.lowerBound)
+    }
+
+    func testPreviewPanelGeometryAdaptsToImageAspectRatioAndScreenBounds() {
+        let dockFrame = CGRect(x: 0, y: 250, width: 68, height: 360)
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let wide = WindowPreviewGeometry.frame(
+            dockFrame: dockFrame,
+            visibleFrame: visibleFrame,
+            edge: .left,
+            preferredWidth: 400,
+            imageAspectRatio: 2
+        )
+        let portrait = WindowPreviewGeometry.frame(
+            dockFrame: dockFrame,
+            visibleFrame: visibleFrame,
+            edge: .left,
+            preferredWidth: 400,
+            imageAspectRatio: 0.5
+        )
+
+        XCTAssertEqual(wide.width, 400)
+        XCTAssertEqual(portrait.width, 400)
+        XCTAssertGreaterThan(portrait.height, wide.height)
+        XCTAssertTrue(visibleFrame.insetBy(dx: 12, dy: 12).contains(portrait))
+
+        let constrained = WindowPreviewGeometry.frame(
+            dockFrame: dockFrame,
+            visibleFrame: CGRect(x: 0, y: 0, width: 500, height: 320),
+            edge: .left,
+            preferredWidth: 640,
+            imageAspectRatio: 0.25
+        )
+        XCTAssertLessThanOrEqual(constrained.width, 500 - 24)
+        XCTAssertLessThanOrEqual(constrained.height, 320 - 24)
+        XCTAssertEqual(WindowPreviewGeometry.normalizedAspectRatio(0.1), WindowPreviewGeometry.minimumAspectRatio)
+        XCTAssertEqual(WindowPreviewGeometry.normalizedAspectRatio(8), WindowPreviewGeometry.maximumAspectRatio)
+        XCTAssertEqual(WindowPreviewGeometry.normalizedAspectRatio(.nan), 1)
     }
 
     func testSingleInstanceLockAllowsOnlyOneOwner() throws {
@@ -88,7 +133,10 @@ final class DockConfigurationTests: XCTestCase {
 
     func testAllSupportedLanguagesHaveCompleteCoreTranslationTable() {
         for language in DockLanguage.allCases {
-            XCTAssertTrue(DockStrings.missingKeys(for: language).isEmpty, "Missing translations for \\(language.rawValue)")
+            XCTAssertTrue(
+                DockStrings.missingKeys(for: language).isEmpty,
+                "Missing translations for \(language.rawValue): \(DockStrings.missingKeys(for: language).map(\.rawValue))"
+            )
             if language != .englishUS {
                 XCTAssertNotEqual(
                     DockStrings.text(.clearSavedWindowsTitle, language: language),

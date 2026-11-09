@@ -40,6 +40,7 @@ struct SettingsView: View {
                 slider(t(.dockLength), keyPath: \.dockLength, range: DockConfiguration.dockLengthRange, unit: "pt")
                 slider(t(.thickness), keyPath: \.thickness, range: DockConfiguration.thicknessRange, unit: "pt")
                 slider(t(.itemSpacing), keyPath: \.itemSpacing, range: DockConfiguration.itemSpacingRange, unit: "pt")
+                slider(t(.previewPanelSize), keyPath: \.previewPanelWidth, range: DockConfiguration.previewPanelWidthRange, unit: "pt")
                 Text(t(.resizeHelp))
                     .font(.caption)
                     .foregroundStyle(.secondary)

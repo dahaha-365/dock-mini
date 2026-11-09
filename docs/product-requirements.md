@@ -23,6 +23,7 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 13. As a user, I can drag Dock Mini itself, snap it to the nearest left/right/bottom edge, and resize it from its edge.
 14. As a user, I can see app icons, toggle window titles, choose live or pin-time snapshot previews (pin-time snapshot is the default), and reorder pins by dragging.
 15. As a user, I can restore a dragged window to its original position, add the previously active app window from the menu-bar item, and remove pins there.
+16. As a user, I can set the preview panel width, while its height follows the selected window preview's aspect ratio and stays within the display's visible area.
 
 ## Interaction rules
 
@@ -31,6 +32,7 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 - Moving from the dock into its preview panel must not cause the dock to hide.
 - The dock's reveal/hide state tracks pointer presence in both the dock and its preview; exiting the dock for the preview cancels pending auto-hide, and hiding is scheduled only after exiting both.
 - A preview is opened on hover and closed on pointer exit after a short grace period.
+- Preview width is configurable in Settings; preview height follows the captured window's aspect ratio, with sensible limits for extreme shapes and display bounds.
 - A pinned item represents a window instance, not a bundle identifier.
 - Ordinal badges are computed among currently pinned windows for the same bundle identifier, in insertion order.
 - If a window cannot be resolved or controlled, show a recoverable unavailable state rather than silently activating a different window.

@@ -12,6 +12,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
     static let itemSpacingRange = 0.0...24.0
     static let revealStripRange = 2.0...16.0
     static let hideDelayRange = 0.0...2.0
+    static let previewPanelWidthRange = 240.0...640.0
 
     var edge: DockEdge
     var dockLength: Double
@@ -24,6 +25,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
     var autoHide: Bool
     var showsWindowTitles: Bool
     var previewMode: WindowPreviewMode
+    var previewPanelWidth: Double
     var edgePosition: Double
     var language: DockLanguage
 
@@ -39,6 +41,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
         autoHide: Bool = true,
         showsWindowTitles: Bool = true,
         previewMode: WindowPreviewMode = .pinnedSnapshot,
+        previewPanelWidth: Double = 360,
         edgePosition: Double = 0.5,
         language: DockLanguage = .englishUS
     ) {
@@ -53,6 +56,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
         self.autoHide = autoHide
         self.showsWindowTitles = showsWindowTitles
         self.previewMode = previewMode
+        self.previewPanelWidth = Self.previewPanelWidthRange.clamp(previewPanelWidth)
         self.edgePosition = (0.0...1.0).clamp(edgePosition)
         self.language = language
     }
@@ -70,6 +74,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
             autoHide: autoHide,
             showsWindowTitles: showsWindowTitles,
             previewMode: previewMode,
+            previewPanelWidth: previewPanelWidth,
             edgePosition: edgePosition,
             language: language
         )
@@ -78,6 +83,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case edge, dockLength, thickness, iconSize, itemSpacing, revealStrip
         case animationDuration, hideDelay, autoHide, showsWindowTitles, previewMode, edgePosition, language
+        case previewPanelWidth
     }
 
     init(from decoder: Decoder) throws {
@@ -94,6 +100,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
             autoHide: try values.decodeIfPresent(Bool.self, forKey: .autoHide) ?? true,
             showsWindowTitles: try values.decodeIfPresent(Bool.self, forKey: .showsWindowTitles) ?? true,
             previewMode: try values.decodeIfPresent(WindowPreviewMode.self, forKey: .previewMode) ?? .pinnedSnapshot,
+            previewPanelWidth: try values.decodeIfPresent(Double.self, forKey: .previewPanelWidth) ?? 360,
             edgePosition: try values.decodeIfPresent(Double.self, forKey: .edgePosition) ?? 0.5,
             language: try values.decodeIfPresent(DockLanguage.self, forKey: .language) ?? .englishUS
         )

@@ -10,6 +10,7 @@ final class WindowPreviewPanel: NSPanel {
             image: nil,
             message: DockStrings.text(.loadingPreview, language: .englishUS),
             showsSettingsButton: false,
+            imageAspectRatio: 16.0 / 9.0,
             appName: nil,
             windowTitle: nil,
             showsWindowTitle: true,
@@ -42,6 +43,8 @@ final class WindowPreviewPanel: NSPanel {
         image: CGImage?,
         message: String?,
         showsSettingsButton: Bool,
+        imageAspectRatio: Double,
+        previewPanelWidth: Double,
         appName: String?,
         windowTitle: String?,
         showsWindowTitle: Bool,
@@ -58,6 +61,7 @@ final class WindowPreviewPanel: NSPanel {
             image: image,
             message: message,
             showsSettingsButton: showsSettingsButton,
+            imageAspectRatio: WindowPreviewGeometry.normalizedAspectRatio(imageAspectRatio),
             appName: appName,
             windowTitle: windowTitle,
             showsWindowTitle: showsWindowTitle,
@@ -71,39 +75,19 @@ final class WindowPreviewPanel: NSPanel {
             onActivateWindow: onActivateWindow,
             onOpenScreenRecordingSettings: onOpenScreenRecordingSettings
         )
-        let rect = frameForPreview(dockFrame: dockFrame, visibleFrame: visibleFrame, edge: edge)
+        let rect = WindowPreviewGeometry.frame(
+            dockFrame: dockFrame,
+            visibleFrame: visibleFrame,
+            edge: edge,
+            preferredWidth: previewPanelWidth,
+            imageAspectRatio: imageAspectRatio
+        )
         setFrame(rect, display: true)
         orderFrontRegardless()
     }
 
     var onPointerEntered: (() -> Void)?
     var onPointerExited: (() -> Void)?
-
-    private func frameForPreview(dockFrame: CGRect, visibleFrame: CGRect, edge: DockEdge) -> CGRect {
-        let visible = visibleFrame
-        let width = min(340, max(1, visible.width - 24))
-        let height = min(220, max(1, visible.height - 24))
-        let gap = 12.0
-        let proposedX: CGFloat
-        let proposedY: CGFloat
-        switch edge {
-        case .left:
-            proposedX = dockFrame.maxX + gap
-            proposedY = dockFrame.midY - height / 2
-        case .right:
-            proposedX = dockFrame.minX - width - gap
-            proposedY = dockFrame.midY - height / 2
-        case .bottom:
-            proposedX = dockFrame.midX - width / 2
-            proposedY = dockFrame.maxY + gap
-        }
-        return CGRect(
-            x: min(max(proposedX, visible.minX + gap), visible.maxX - width - gap),
-            y: min(max(proposedY, visible.minY + gap), visible.maxY - height - gap),
-            width: width,
-            height: height
-        )
-    }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -113,6 +97,7 @@ private struct WindowPreviewContent: View {
     let image: CGImage?
     let message: String?
     let showsSettingsButton: Bool
+    let imageAspectRatio: Double
     let appName: String?
     let windowTitle: String?
     let showsWindowTitle: Bool
@@ -141,7 +126,7 @@ private struct WindowPreviewContent: View {
                 Image(decorative: image, scale: 1)
                     .resizable()
                     .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
+                    .aspectRatio(imageAspectRatio, contentMode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.clear)
                     .contentShape(Rectangle())
