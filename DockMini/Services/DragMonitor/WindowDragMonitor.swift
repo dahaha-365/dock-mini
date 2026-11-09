@@ -8,7 +8,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
     private let logger = Logger(subsystem: "com.dockmini.app", category: "window-pinning")
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-    private var onDrop: ((WindowCandidate) -> WindowPinResult)?
+    private var onDrop: ((WindowCandidate, CGPoint) -> WindowPinResult)?
     private var onStatusChange: ((DragMonitorStatus) -> Void)?
     private var candidateAtPoint: ((CGPoint) -> WindowCandidate?)?
     private var isCurrent: ((WindowCandidate) -> Bool)?
@@ -23,7 +23,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
         isDropTarget: @escaping (CGPoint) -> Bool,
         shouldIgnoreDragOrigin: @escaping (CGPoint) -> Bool,
         onDragLocation: @escaping (CGPoint) -> Void,
-        onDrop: @escaping (WindowCandidate) -> WindowPinResult,
+        onDrop: @escaping (WindowCandidate, CGPoint) -> WindowPinResult,
         onStatusChange: @escaping (DragMonitorStatus) -> Void
     ) -> Bool {
         stop()
@@ -138,7 +138,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
             )
             switch result {
             case let .accepted(candidate):
-                switch onDrop?(candidate) {
+                switch onDrop?(candidate, location) {
                 case .pinned:
                     logger.debug("Accepted validated window drop")
                     onStatusChange?(.listening)

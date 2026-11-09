@@ -24,6 +24,7 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 14. As a user, I can see app icons, toggle window titles, choose live or pin-time snapshot previews (pin-time snapshot is the default), and reorder pins by dragging.
 15. As a user, I can restore a dragged window to its original position, add the previously active app window from the menu-bar item, and remove pins there.
 16. As a user, I can set the preview panel width, while its height follows the selected window preview's aspect ratio and stays within the display's visible area.
+17. As a user, I can drop a window at the front or between pinned items to choose its position as it is pinned.
 
 ## Interaction rules
 
@@ -38,6 +39,7 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 - If a window cannot be resolved or controlled, show a recoverable unavailable state rather than silently activating a different window.
 - A user must be able to remove a pinned item manually.
 - Dragging a pinned app icon outside the Dock Mini panel and releasing it removes that pinned window; dragging between pinned items continues to reorder them.
+- Dropping a new external window over the panel inserts it at the position indicated by the pointer along the item list; dropping before the first item pins it at the front.
 - Window pinning checks existing Input Monitoring and Accessibility authorization at launch and starts monitoring only when authorized. It requests Input Monitoring only after an explicit user action in Settings; denied or unavailable access leaves pinning disabled and provides a separate System Settings recovery path.
 - Settings displays current Input Monitoring, Accessibility and Screen Recording authorization status, offers Request for missing permissions and retains an Open Settings route for Input Monitoring even when process preflight succeeds, because list membership is not publicly queryable. The Input Monitoring row distinguishes process preflight from System Settings list presence and displays the running app bundle path. Status and monitoring refresh when Settings regains focus and when the app returns to the foreground.
 - Pinned windows are session-only unless the user explicitly enables saved entries; never serialize runtime window IDs, PIDs, AX references, titles, bounds, or screenshots.

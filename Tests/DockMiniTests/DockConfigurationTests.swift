@@ -215,6 +215,20 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertEqual(PinnedWindowOrder.movingItem(in: items, from: 5, to: 1), items)
     }
 
+    func testPinnedWindowOrderComputesInsertionSlotsFromItemCenters() {
+        let centers: [CGFloat] = [40, 100, 160]
+        XCTAssertEqual(PinnedWindowOrder.insertionIndex(centers: centers, coordinate: 10), 0)
+        XCTAssertEqual(PinnedWindowOrder.insertionIndex(centers: centers, coordinate: 40), 1)
+        XCTAssertEqual(PinnedWindowOrder.insertionIndex(centers: centers, coordinate: 69), 1)
+        XCTAssertEqual(PinnedWindowOrder.insertionIndex(centers: centers, coordinate: 100), 2)
+        XCTAssertEqual(PinnedWindowOrder.insertionIndex(centers: centers, coordinate: 130), 2)
+        XCTAssertEqual(PinnedWindowOrder.insertionIndex(centers: centers, coordinate: 190), 3)
+        XCTAssertEqual(PinnedWindowOrder.insertionIndex(centers: [], coordinate: 90), 0)
+        XCTAssertEqual(PinnedWindowOrder.inserting("new", into: ["first", "last"], at: 1), ["first", "new", "last"])
+        XCTAssertEqual(PinnedWindowOrder.inserting("new", into: ["first"], at: -5), ["new", "first"])
+        XCTAssertEqual(PinnedWindowOrder.inserting("new", into: ["first"], at: 5), ["first", "new"])
+    }
+
     func testDockItemDragRemovesOnlyWhenReleasedOutsidePanel() {
         let panelFrame = CGRect(x: 100, y: 200, width: 80, height: 360)
 

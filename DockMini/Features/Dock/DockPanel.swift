@@ -110,6 +110,12 @@ final class DockPanel: NSPanel {
         hostingView.updatePanelConfiguration(configuration)
     }
 
+    func insertionIndex(atScreenPoint point: NSPoint) -> Int? {
+        let windowPoint = convertPoint(fromScreen: point)
+        let localPoint = hostingView.convert(windowPoint, from: nil)
+        return hostingView.rootView.insertionIndex(at: localPoint)
+    }
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
@@ -269,6 +275,18 @@ private struct DockPanelContent: View {
                 onPointerExited()
             }
         }
+        .coordinateSpace(name: "dockPanel")
+    }
+
+    func insertionIndex(at location: CGPoint) -> Int? {
+        guard !pinnedWindows.isEmpty else { return 0 }
+        let centers = pinnedWindows.compactMap { window -> CGFloat? in
+            guard let frame = itemFrames[window.id] else { return nil }
+            return configuration.edge == .bottom ? frame.midX : frame.midY
+        }
+        guard centers.count == pinnedWindows.count else { return nil }
+        let coordinate = configuration.edge == .bottom ? location.x : location.y
+        return PinnedWindowOrder.insertionIndex(centers: centers, coordinate: coordinate)
     }
 
     @ViewBuilder
@@ -323,12 +341,12 @@ private struct DockPanelContent: View {
                     GeometryReader { geometry in
                         Color.clear.preference(
                             key: DockItemFramePreferenceKey.self,
-                            value: [window.id: geometry.frame(in: .global)]
+                            value: [window.id: geometry.frame(in: .named("dockPanel"))]
                         )
                     }
                 }
                 .simultaneousGesture(
-                    DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                    DragGesture(minimumDistance: 8, coordinateSpace: .named("dockPanel"))
                         .onChanged { value in reorderDraggedWindow(window.id, at: value.location) }
                         .onEnded { _ in
                             onDragEnded(window)

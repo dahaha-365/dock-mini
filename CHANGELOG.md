@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Insert newly pinned external windows at the drop position, including before the first item and between existing items.
 - Add a configurable preview-panel width and adapt panel height to the captured window's aspect ratio while respecting display bounds.
 - Separate non-prompting permission status checks from explicit authorization requests; add bounded status refresh and macOS-compatible System Settings URL fallbacks.
 - Unify pinned-item dragging so crossing another item reorders it and releasing outside the panel removes it, avoiding competing drag/drop recognizers.

@@ -709,4 +709,11 @@ final class DockController: ObservableObject {
         let frame = panel.frame
         return geometry.coreGraphicsRect(fromAppKit: frame)
     }
+
+    func pinnedWindowInsertionIndex(atCoreGraphicsPoint point: CGPoint) -> Int? {
+        guard let panel,
+              let screen = panel.screen ?? screenForPointer(),
+              let geometry = displayGeometry(for: screen) else { return nil }
+        return panel.insertionIndex(atScreenPoint: geometry.appKitPoint(fromCoreGraphics: point))
+    }
 }

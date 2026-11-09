@@ -166,8 +166,10 @@ final class AppEnvironment: ObservableObject {
             onDragLocation: { [weak self] point in
                 self?.dockController.updateTargetDisplay(atCoreGraphicsPoint: point)
             },
-            onDrop: { [weak self] candidate in
-                self?.pin(candidate) ?? .stale
+            onDrop: { [weak self] candidate, point in
+                guard let self else { return .stale }
+                let insertionIndex = self.dockController.pinnedWindowInsertionIndex(atCoreGraphicsPoint: point)
+                return self.pin(candidate, insertionIndex: insertionIndex)
             },
             onStatusChange: { [weak self] status in
                 self?.dragMonitorStatus = status
@@ -494,7 +496,7 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
-    private func pin(_ candidate: WindowCandidate) -> WindowPinResult {
+    private func pin(_ candidate: WindowCandidate, insertionIndex: Int? = nil) -> WindowPinResult {
         let result = WindowPinResultResolver.resolve(
             candidate,
             against: pinnedWindows,
@@ -502,7 +504,11 @@ final class AppEnvironment: ObservableObject {
         )
         guard result == .pinned else { return result }
         let pinnedWindow = PinnedWindow(candidate: candidate)
-        pinnedWindows.append(pinnedWindow)
+        if let insertionIndex {
+            pinnedWindows = PinnedWindowOrder.inserting(pinnedWindow, into: pinnedWindows, at: insertionIndex)
+        } else {
+            pinnedWindows.append(pinnedWindow)
+        }
         syncPinnedPersistence()
         updatePersistenceState()
         dockController.updatePinnedWindows(pinnedWindows)

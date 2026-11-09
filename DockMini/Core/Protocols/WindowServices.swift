@@ -39,7 +39,7 @@ protocol WindowDragMonitoring {
         isDropTarget: @escaping (CGPoint) -> Bool,
         shouldIgnoreDragOrigin: @escaping (CGPoint) -> Bool,
         onDragLocation: @escaping (CGPoint) -> Void,
-        onDrop: @escaping (WindowCandidate) -> WindowPinResult,
+        onDrop: @escaping (WindowCandidate, CGPoint) -> WindowPinResult,
         onStatusChange: @escaping (DragMonitorStatus) -> Void
     ) -> Bool
     func stop()
