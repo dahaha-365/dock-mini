@@ -27,17 +27,24 @@ final class WindowDiscoveryService: WindowDiscovering {
             $0.processIdentifier == processIdentifier && $0.processIdentifier != excludingProcessID
         }) else { return nil }
         let app = AXUIElementCreateApplication(pid_t(processIdentifier))
-        var focusedReference: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &focusedReference) == .success,
-              let focusedWindow = focusedReference,
-              CFGetTypeID(focusedWindow) == AXUIElementGetTypeID()
-        else { return nil }
-        let focusedElement = unsafeBitCast(focusedWindow, to: AXUIElement.self)
-        guard let bounds = accessibilityBounds(of: focusedElement),
-              let focusedTitle = accessibilityTitle(of: focusedElement),
-              let current = candidates(forAccessibilityBounds: bounds, title: focusedTitle, processIdentifier: processIdentifier)
-        else { return nil }
-        return current
+        for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+            var windowReference: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(app, attribute as CFString, &windowReference) == .success,
+                  let windowReference,
+                  CFGetTypeID(windowReference) == AXUIElementGetTypeID()
+            else { continue }
+            let window = unsafeBitCast(windowReference, to: AXUIElement.self)
+            guard let bounds = accessibilityBounds(of: window) else { continue }
+            let title = accessibilityTitle(of: window)
+            if let candidate = candidates(
+                forAccessibilityBounds: bounds,
+                title: title,
+                processIdentifier: processIdentifier
+            ) {
+                return candidate
+            }
+        }
+        return nil
     }
 
     func allSessionWindowCandidates() async throws -> [WindowCandidate] {
@@ -225,7 +232,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         return nil
     }
 
-    private func candidates(forAccessibilityBounds bounds: CGRect, title: String, processIdentifier: Int32) -> WindowCandidate? {
+    private func candidates(forAccessibilityBounds bounds: CGRect, title: String?, processIdentifier: Int32) -> WindowCandidate? {
         guard let rows = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements],
             kCGNullWindowID

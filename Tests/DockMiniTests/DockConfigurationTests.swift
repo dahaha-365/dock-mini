@@ -546,6 +546,56 @@ final class DockConfigurationTests: XCTestCase {
         ))
     }
 
+    func testWindowCandidateResolverUsesUniqueBoundsWhenAXTitleIsUnavailableOrDiffers() {
+        let candidate = makeCandidate(
+            windowID: 42,
+            processIdentifier: 400,
+            title: "Sublime Project.sublime-workspace",
+            bounds: CGRect(x: 100, y: 120, width: 800, height: 600)
+        )
+
+        XCTAssertEqual(WindowCandidateResolver.uniqueCandidate(
+            processIdentifier: 400,
+            bounds: candidate.bounds,
+            title: nil,
+            among: [candidate]
+        ), candidate)
+        XCTAssertEqual(WindowCandidateResolver.uniqueCandidate(
+            processIdentifier: 400,
+            bounds: candidate.bounds,
+            title: "Different AX title representation",
+            among: [candidate]
+        ), candidate)
+    }
+
+    func testWindowCandidateResolverUsesTitleToDisambiguateOverlappingSameSizeWindows() {
+        let first = makeCandidate(
+            windowID: 42,
+            processIdentifier: 400,
+            title: "First.sublime-project",
+            bounds: CGRect(x: 100, y: 120, width: 800, height: 600)
+        )
+        let second = makeCandidate(
+            windowID: 43,
+            processIdentifier: 400,
+            title: "Second.sublime-project",
+            bounds: first.bounds
+        )
+
+        XCTAssertEqual(WindowCandidateResolver.uniqueCandidate(
+            processIdentifier: 400,
+            bounds: first.bounds,
+            title: second.title,
+            among: [first, second]
+        ), second)
+        XCTAssertNil(WindowCandidateResolver.uniqueCandidate(
+            processIdentifier: 400,
+            bounds: first.bounds,
+            title: nil,
+            among: [first, second]
+        ))
+    }
+
     func testAccessibilityHitCorrelationAllowsDifferentFrameInsets() {
         let candidate = makeCandidate(
             windowID: 50,

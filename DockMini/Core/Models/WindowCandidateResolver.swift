@@ -56,11 +56,16 @@ enum WindowCandidateResolver {
         let processCandidates = candidates.filter {
             $0.processIdentifier == processIdentifier
         }
-        let exactMatches = processCandidates.filter {
-            boundsMatch($0.bounds, bounds) && (title == nil || $0.title == title)
+        let boundsMatches = processCandidates.filter {
+            boundsMatch($0.bounds, bounds)
         }
-        if exactMatches.count == 1 { return exactMatches[0] }
-        guard exactMatches.isEmpty, let title, !title.isEmpty else { return nil }
+        if boundsMatches.count == 1 { return boundsMatches[0] }
+        if boundsMatches.count > 1 {
+            guard let title, !title.isEmpty else { return nil }
+            let titledMatches = boundsMatches.filter { $0.title == title }
+            return titledMatches.count == 1 ? titledMatches[0] : nil
+        }
+        guard let title, !title.isEmpty else { return nil }
 
         let titleMatches = processCandidates.filter { $0.title == title }
         guard titleMatches.count == 1 else { return nil }
