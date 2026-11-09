@@ -494,7 +494,7 @@ final class DockController: ObservableObject {
                   self.pinnedWindows.contains(where: { $0.id == window.id })
             else { return }
             guard let image else {
-                self.pinnedSnapshotMessages[window.id] = DragMonitorStatus.previewUnavailable.message
+                self.pinnedSnapshotMessages.removeValue(forKey: window.id)
                 if self.activePreviewID == window.id {
                     self.previewMessage = DragMonitorStatus.previewUnavailable.message
                     self.showPreviewPanel()
@@ -593,6 +593,10 @@ final class DockController: ObservableObject {
                 } else if let message = self.pinnedSnapshotMessages[window.id] {
                     self.previewMessage = message
                     self.showPreviewPanel()
+                    if message == DragMonitorStatus.previewUnavailable.message {
+                        self.pinnedSnapshotMessages.removeValue(forKey: window.id)
+                        self.captureSnapshotForPinnedWindow(window)
+                    }
                 } else {
                     self.previewMessage = DockStrings.text(.capturingPreview, language: self.configuration.language)
                     self.showPreviewPanel()

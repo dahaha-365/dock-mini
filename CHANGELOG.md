@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Keep windows pinned when snapshot capture fails, retry capture on preview requests, refresh Input Monitoring status after System Settings authorization, and highlight menu rows on hover.
 - Resolve the active app window by unique AX/CG bounds before requiring a title match, supporting apps such as Sublime Text whose AX title can differ from CGWindow metadata.
 - Insert newly pinned external windows at the drop position, including before the first item and between existing items.
 - Add a configurable preview-panel width and adapt panel height to the captured window's aspect ratio while respecting display bounds.

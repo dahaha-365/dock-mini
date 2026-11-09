@@ -118,13 +118,31 @@ private extension NSMenuItem {
 private final class PinnedWindowMenuRow: NSView {
     private let activate: () -> Void
     private let remove: () -> Void
+    private let title: String
     private let rowButton = NSButton()
     private let removeButton = NSButton()
+    private let highlightView = NSVisualEffectView()
+    private var trackingArea: NSTrackingArea?
 
     init(window: PinnedWindow, title: String, image: NSImage, removeTitle: String, onActivate: @escaping () -> Void, onRemove: @escaping () -> Void) {
         activate = onActivate
         remove = onRemove
+        self.title = title
         super.init(frame: NSRect(x: 0, y: 0, width: 340, height: 34))
+        highlightView.material = .selection
+        highlightView.blendingMode = .withinWindow
+        highlightView.state = .active
+        highlightView.isHidden = true
+        highlightView.wantsLayer = true
+        highlightView.layer?.cornerRadius = 5
+        highlightView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(highlightView, positioned: .below, relativeTo: nil)
+        NSLayoutConstraint.activate([
+            highlightView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            highlightView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            highlightView.topAnchor.constraint(equalTo: topAnchor),
+            highlightView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
 
         rowButton.frame = NSRect(x: 0, y: 0, width: 340, height: 34)
         rowButton.isBordered = false
@@ -133,7 +151,10 @@ private final class PinnedWindowMenuRow: NSView {
         rowButton.image = rowIcon
         rowButton.imagePosition = .imageLeading
         rowButton.imageScaling = .scaleProportionallyDown
-        rowButton.title = title
+        rowButton.attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [.foregroundColor: NSColor.labelColor]
+        )
         rowButton.alignment = .left
         rowButton.font = .menuFont(ofSize: 0)
         rowButton.target = self
@@ -171,6 +192,36 @@ private final class PinnedWindowMenuRow: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
+
+    override func updateTrackingAreas() {
+        if let trackingArea {
+            removeTrackingArea(trackingArea)
+        }
+        let trackingArea = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self
+        )
+        addTrackingArea(trackingArea)
+        self.trackingArea = trackingArea
+        super.updateTrackingAreas()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        highlightView.isHidden = false
+        rowButton.attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [.foregroundColor: NSColor.selectedMenuItemTextColor]
+        )
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        highlightView.isHidden = true
+        rowButton.attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [.foregroundColor: NSColor.labelColor]
+        )
+    }
 
     @objc private func activateWindow() { activate() }
     @objc private func removeWindow() { remove() }

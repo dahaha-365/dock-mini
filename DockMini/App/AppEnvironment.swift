@@ -231,10 +231,12 @@ final class AppEnvironment: ObservableObject {
 
     func openInputMonitoringSettings() {
         permissionManager.openInputMonitoringSettings()
+        schedulePermissionStatusRefresh()
     }
 
     func openAccessibilitySettings() {
         permissionManager.openAccessibilitySettings()
+        schedulePermissionStatusRefresh()
     }
 
     func openScreenRecordingSettings() {
@@ -251,7 +253,7 @@ final class AppEnvironment: ObservableObject {
     private func schedulePermissionStatusRefresh() {
         permissionStatusRefreshTask?.cancel()
         permissionStatusRefreshTask = Task { @MainActor [weak self] in
-            for _ in 0..<20 {
+            for _ in 0..<120 {
                 do {
                     try await Task.sleep(for: .milliseconds(500))
                 } catch {
