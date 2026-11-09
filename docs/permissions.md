@@ -4,6 +4,8 @@ Dock Mini's Settings language selector changes app-owned interface text. macOS-o
 
 Dock Mini may require:
 
+The configurable global pin shortcut uses Carbon's `RegisterEventHotKey` application hotkey facility. It does not install a global keyboard event tap or request Input Monitoring permission on its own. Pinning the active foreign window still requires the existing Accessibility authorization. Registration conflicts are logged and can be handled by choosing another shortcut or disabling it.
+
 ## Accessibility
 
 Used by P2 to validate the foreign window under the drag origin against the owning PID, window bounds and optional title, and to match/raise a pinned window on click. Dock Mini checks this permission at launch but requests it only after the user selects Request in Settings. Explain the use in the app before requesting access. Check `AXIsProcessTrusted()` and treat `kAXErrorAPIDisabled`, unsupported attributes/actions, protected apps and other AX errors as a rejected candidate or unavailable window with a recoverable status.

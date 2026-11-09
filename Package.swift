@@ -17,7 +17,8 @@ let package = Package(
                 .linkedFramework("SwiftUI"),
                 .linkedFramework("ApplicationServices"),
                 .linkedFramework("CoreGraphics"),
-                .linkedFramework("ScreenCaptureKit")
+                .linkedFramework("ScreenCaptureKit"),
+                .linkedFramework("Carbon")
             ]
         ),
         .testTarget(

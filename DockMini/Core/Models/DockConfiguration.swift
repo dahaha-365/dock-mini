@@ -13,6 +13,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
     static let revealStripRange = 2.0...16.0
     static let hideDelayRange = 0.0...2.0
     static let previewPanelWidthRange = 240.0...640.0
+    static let previewPanelHeightRange = 180.0...760.0
 
     var edge: DockEdge
     var dockLength: Double
@@ -26,8 +27,11 @@ struct DockConfiguration: Codable, Equatable, Sendable {
     var showsWindowTitles: Bool
     var previewMode: WindowPreviewMode
     var previewPanelWidth: Double
+    var automaticallySizesPreviewHeight: Bool
+    var previewPanelHeight: Double
     var edgePosition: Double
     var language: DockLanguage
+    var pinShortcut: PinShortcut
 
     init(
         edge: DockEdge = .left,
@@ -42,8 +46,11 @@ struct DockConfiguration: Codable, Equatable, Sendable {
         showsWindowTitles: Bool = true,
         previewMode: WindowPreviewMode = .pinnedSnapshot,
         previewPanelWidth: Double = 360,
+        automaticallySizesPreviewHeight: Bool = true,
+        previewPanelHeight: Double = 360,
         edgePosition: Double = 0.5,
-        language: DockLanguage = .englishUS
+        language: DockLanguage = .englishUS,
+        pinShortcut: PinShortcut = .commandOptionP
     ) {
         self.edge = edge
         self.dockLength = Self.dockLengthRange.clamp(dockLength)
@@ -57,8 +64,11 @@ struct DockConfiguration: Codable, Equatable, Sendable {
         self.showsWindowTitles = showsWindowTitles
         self.previewMode = previewMode
         self.previewPanelWidth = Self.previewPanelWidthRange.clamp(previewPanelWidth)
+        self.automaticallySizesPreviewHeight = automaticallySizesPreviewHeight
+        self.previewPanelHeight = Self.previewPanelHeightRange.clamp(previewPanelHeight)
         self.edgePosition = (0.0...1.0).clamp(edgePosition)
         self.language = language
+        self.pinShortcut = pinShortcut
     }
 
     func validated() -> Self {
@@ -75,15 +85,18 @@ struct DockConfiguration: Codable, Equatable, Sendable {
             showsWindowTitles: showsWindowTitles,
             previewMode: previewMode,
             previewPanelWidth: previewPanelWidth,
+            automaticallySizesPreviewHeight: automaticallySizesPreviewHeight,
+            previewPanelHeight: previewPanelHeight,
             edgePosition: edgePosition,
-            language: language
+            language: language,
+            pinShortcut: pinShortcut
         )
     }
 
     private enum CodingKeys: String, CodingKey {
         case edge, dockLength, thickness, iconSize, itemSpacing, revealStrip
         case animationDuration, hideDelay, autoHide, showsWindowTitles, previewMode, edgePosition, language
-        case previewPanelWidth
+        case previewPanelWidth, automaticallySizesPreviewHeight, previewPanelHeight, pinShortcut
     }
 
     init(from decoder: Decoder) throws {
@@ -101,8 +114,11 @@ struct DockConfiguration: Codable, Equatable, Sendable {
             showsWindowTitles: try values.decodeIfPresent(Bool.self, forKey: .showsWindowTitles) ?? true,
             previewMode: try values.decodeIfPresent(WindowPreviewMode.self, forKey: .previewMode) ?? .pinnedSnapshot,
             previewPanelWidth: try values.decodeIfPresent(Double.self, forKey: .previewPanelWidth) ?? 360,
+            automaticallySizesPreviewHeight: try values.decodeIfPresent(Bool.self, forKey: .automaticallySizesPreviewHeight) ?? true,
+            previewPanelHeight: try values.decodeIfPresent(Double.self, forKey: .previewPanelHeight) ?? 360,
             edgePosition: try values.decodeIfPresent(Double.self, forKey: .edgePosition) ?? 0.5,
-            language: try values.decodeIfPresent(DockLanguage.self, forKey: .language) ?? .englishUS
+            language: try values.decodeIfPresent(DockLanguage.self, forKey: .language) ?? .englishUS,
+            pinShortcut: try values.decodeIfPresent(PinShortcut.self, forKey: .pinShortcut) ?? .commandOptionP
         )
     }
 }

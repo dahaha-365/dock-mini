@@ -17,7 +17,8 @@ Dock Mini is a native, Apple-Silicon-only macOS menu-bar utility. It runs as a s
 - Allow the dock dimensions and behavior to be configured.
 - Move the panel to a preferred screen edge, resize it directly, reorder window items and choose title/preview presentation.
 - Add the previously active app window and remove pins from the native menu-bar menu.
-- Choose the Dock Mini interface language in Settings: Simplified Chinese, US English, French, German, Spanish or Japanese.
+- Choose the Dock Mini interface language in Settings: Simplified Chinese, Traditional Chinese, US English, French, German, Spanish, Japanese or Korean.
+- Assign a global keyboard shortcut to pin the active app window, and choose automatic or manual preview-panel height.
 
 ## Requirements
 
@@ -76,4 +77,4 @@ Dock Mini observes and controls windows belonging to other processes. Accessibil
 
 ## Current status
 
-P0–P5 provide the native app shell, single-instance enforcement, launch-time permission preflight and authorized exact-window pinning, activation and previews, display targeting, recoverable lifecycle handling and optional safe pin-list persistence. P6 adds draggable edge-snapping/resizing, app icons, title visibility and ordering controls, pin-time still previews by default (or optional live preview), original-position restoration, and menu-bar add/remove actions. These behaviors and cross-process permissions still need physical Apple Silicon verification. Pin-time stills are in-memory only and require macOS 14+; global shortcuts are not installed. See `docs/manual-tests/` and `docs/implementation-status.md` for current acceptance state.
+P0–P6 provide the native app shell, window pinning/activation/previews, draggable edge-snapping/resizing, optional pin persistence, menu-bar add/remove actions, native menu highlighting and configurable global pin shortcuts. The interface supports Simplified/Traditional Chinese, US English, French, German, Spanish, Japanese and Korean. Preview height can follow image aspect ratio or be set manually. Cross-process behavior and permissions still need physical Apple Silicon verification. Pin-time stills are memory-only and require macOS 14+. See `docs/manual-tests/` and `docs/implementation-status.md` for current acceptance state.

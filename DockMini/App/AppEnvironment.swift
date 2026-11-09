@@ -23,6 +23,7 @@ final class AppEnvironment: ObservableObject {
     private let windowCapture: WindowCaptureService
     private let windowObservation: WindowObservationService
     private let dockStore: DockStore
+    private let globalHotKey = GlobalHotKeyService()
     private let processIdentifier = Int32(ProcessInfo.processInfo.processIdentifier)
     private var pinningWasRequested = false
     private var previousApplicationToken: NSObjectProtocol?
@@ -54,13 +55,6 @@ final class AppEnvironment: ObservableObject {
             else { return }
             Task { @MainActor [weak self] in
                 self?.previousFrontmostProcessIdentifier = Int32(application.processIdentifier)
-            }
-        }
-        dockController.onConfigurationChange = { [weak self] configuration in
-            guard let self else { return }
-            self.configuration = configuration
-            if let data = try? JSONEncoder().encode(configuration) {
-                UserDefaults.standard.set(data, forKey: "dockMini.configuration")
             }
         }
         self.isPinnedPersistenceEnabled = dockStore.isPersistenceEnabled
@@ -99,6 +93,7 @@ final class AppEnvironment: ObservableObject {
         dockController.onConfigurationChange = { [weak self] configuration in
             guard let self else { return }
             self.configuration = configuration
+            self.globalHotKey.update(shortcut: configuration.pinShortcut)
             if let data = try? JSONEncoder().encode(configuration) {
                 UserDefaults.standard.set(data, forKey: "dockMini.configuration")
             }
@@ -108,11 +103,14 @@ final class AppEnvironment: ObservableObject {
         }
         dockController.apply(configuration)
         dockController.updatePinnedWindows(pinnedWindows)
+        globalHotKey.onPress = { [weak self] in self?.addFrontmostWindow() }
+        globalHotKey.update(shortcut: configuration.pinShortcut)
     }
 
     func updateConfiguration(_ newValue: DockConfiguration) {
         let validated = newValue.validated()
         configuration = validated
+        globalHotKey.update(shortcut: validated.pinShortcut)
         if let data = try? JSONEncoder().encode(validated) {
             UserDefaults.standard.set(data, forKey: "dockMini.configuration")
         }

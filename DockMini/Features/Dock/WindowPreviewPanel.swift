@@ -45,6 +45,7 @@ final class WindowPreviewPanel: NSPanel {
         showsSettingsButton: Bool,
         imageAspectRatio: Double,
         previewPanelWidth: Double,
+        previewPanelHeight: Double?,
         appName: String?,
         windowTitle: String?,
         showsWindowTitle: Bool,
@@ -80,7 +81,8 @@ final class WindowPreviewPanel: NSPanel {
             visibleFrame: visibleFrame,
             edge: edge,
             preferredWidth: previewPanelWidth,
-            imageAspectRatio: imageAspectRatio
+            imageAspectRatio: imageAspectRatio,
+            preferredHeight: previewPanelHeight
         )
         setFrame(rect, display: true)
         orderFrontRegardless()

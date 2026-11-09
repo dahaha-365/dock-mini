@@ -41,6 +41,17 @@ struct SettingsView: View {
                 slider(t(.thickness), keyPath: \.thickness, range: DockConfiguration.thicknessRange, unit: "pt")
                 slider(t(.itemSpacing), keyPath: \.itemSpacing, range: DockConfiguration.itemSpacingRange, unit: "pt")
                 slider(t(.previewPanelSize), keyPath: \.previewPanelWidth, range: DockConfiguration.previewPanelWidthRange, unit: "pt")
+                Toggle(t(.automaticPreviewHeight), isOn: Binding(
+                    get: { environment.configuration.automaticallySizesPreviewHeight },
+                    set: { automatic in
+                        var next = environment.configuration
+                        next.automaticallySizesPreviewHeight = automatic
+                        environment.updateConfiguration(next)
+                    }
+                ))
+                if !environment.configuration.automaticallySizesPreviewHeight {
+                    slider(t(.previewPanelHeight), keyPath: \.previewPanelHeight, range: DockConfiguration.previewPanelHeightRange, unit: "pt")
+                }
                 Text(t(.resizeHelp))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -82,6 +93,18 @@ struct SettingsView: View {
             }
 
             Section(t(.windowPinning)) {
+                Picker(t(.pinShortcut), selection: Binding(
+                    get: { environment.configuration.pinShortcut },
+                    set: { shortcut in
+                        var next = environment.configuration
+                        next.pinShortcut = shortcut
+                        environment.updateConfiguration(next)
+                    }
+                )) {
+                    ForEach(PinShortcut.allCases) { shortcut in
+                        Text(shortcut == .disabled ? t(.disabled) : shortcut.displayName).tag(shortcut)
+                    }
+                }
                 Text(environment.dragMonitorStatus.localizedMessage(language: environment.configuration.language))
                     .foregroundStyle(.secondary)
                 Text(t(.permissionPromptHelp))

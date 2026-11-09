@@ -17,6 +17,8 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertTrue(configuration.showsWindowTitles)
         XCTAssertEqual(configuration.previewMode, .pinnedSnapshot)
         XCTAssertEqual(configuration.language, .englishUS)
+        XCTAssertTrue(configuration.automaticallySizesPreviewHeight)
+        XCTAssertEqual(configuration.pinShortcut, .commandOptionP)
     }
 
     func testConfigurationRoundTrips() throws {
@@ -50,12 +52,27 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertEqual(configuration.previewPanelWidth, 360)
         XCTAssertEqual(configuration.edgePosition, 0.5)
         XCTAssertEqual(configuration.language, .englishUS)
+        XCTAssertEqual(configuration.pinShortcut, .commandOptionP)
+        XCTAssertTrue(configuration.automaticallySizesPreviewHeight)
     }
 
     func testPreviewPanelWidthIsClamped() {
         XCTAssertEqual(DockConfiguration(previewPanelWidth: 100).previewPanelWidth, DockConfiguration.previewPanelWidthRange.lowerBound)
         XCTAssertEqual(DockConfiguration(previewPanelWidth: 900).previewPanelWidth, DockConfiguration.previewPanelWidthRange.upperBound)
         XCTAssertEqual(DockConfiguration(previewPanelWidth: .infinity).previewPanelWidth, DockConfiguration.previewPanelWidthRange.lowerBound)
+    }
+
+    func testPreviewPanelHeightCanBeManuallySetAndIsClamped() {
+        XCTAssertEqual(DockConfiguration(previewPanelHeight: 100).previewPanelHeight, DockConfiguration.previewPanelHeightRange.lowerBound)
+        XCTAssertEqual(DockConfiguration(previewPanelHeight: 900).previewPanelHeight, DockConfiguration.previewPanelHeightRange.upperBound)
+        XCTAssertEqual(DockConfiguration(previewPanelHeight: .infinity).previewPanelHeight, DockConfiguration.previewPanelHeightRange.lowerBound)
+    }
+
+    func testPinShortcutConfigurationRoundTrips() throws {
+        let configuration = DockConfiguration(pinShortcut: .controlOptionP)
+        let data = try JSONEncoder().encode(configuration)
+        XCTAssertEqual(try JSONDecoder().decode(DockConfiguration.self, from: data).pinShortcut, .controlOptionP)
+        XCTAssertEqual(PinShortcut.allCases.count, 4)
     }
 
     func testPreviewPanelGeometryAdaptsToImageAspectRatioAndScreenBounds() {
@@ -80,6 +97,17 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertEqual(portrait.width, 400)
         XCTAssertGreaterThan(portrait.height, wide.height)
         XCTAssertTrue(visibleFrame.insetBy(dx: 12, dy: 12).contains(portrait))
+
+        let fixedHeight = WindowPreviewGeometry.frame(
+            dockFrame: dockFrame,
+            visibleFrame: visibleFrame,
+            edge: .left,
+            preferredWidth: 400,
+            imageAspectRatio: 0.5,
+            preferredHeight: 300
+        )
+        XCTAssertEqual(fixedHeight.height, 300)
+        XCTAssertEqual(fixedHeight.width, 400)
 
         let constrained = WindowPreviewGeometry.frame(
             dockFrame: dockFrame,

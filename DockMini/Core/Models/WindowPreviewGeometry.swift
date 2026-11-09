@@ -15,7 +15,8 @@ enum WindowPreviewGeometry {
         visibleFrame: CGRect,
         edge: DockEdge,
         preferredWidth: Double,
-        imageAspectRatio: Double
+        imageAspectRatio: Double,
+        preferredHeight: Double? = nil
     ) -> CGRect {
         let margin = screenMargin
         let gap = 12.0
@@ -23,8 +24,11 @@ enum WindowPreviewGeometry {
         let availableWidth = max(1, visibleFrame.width - margin * 2)
         let availableHeight = max(1, visibleFrame.height - margin * 2)
         let maxImageHeight = max(1, availableHeight - panelHeaderHeight)
-        let width = min(max(1, preferredWidth), availableWidth, maxImageHeight * aspectRatio)
-        let height = min(maxImageHeight, width / aspectRatio) + panelHeaderHeight
+        let widthLimit = preferredHeight == nil ? maxImageHeight * aspectRatio : availableWidth
+        let width = min(max(1, preferredWidth), availableWidth, widthLimit)
+        let automaticHeight = min(maxImageHeight, width / aspectRatio) + panelHeaderHeight
+        let requestedHeight = preferredHeight.map { min(max($0, panelHeaderHeight + 1), availableHeight) }
+        let height = min(requestedHeight ?? automaticHeight, availableHeight)
         let x: CGFloat
         let y: CGFloat
 

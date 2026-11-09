@@ -22,6 +22,12 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
         refreshMenu()
     }
 
+    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+        for menuItem in menu.items {
+            (menuItem.view as? PinnedWindowMenuRow)?.setHighlighted(menuItem === item)
+        }
+    }
+
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
         button.image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: "Dock Mini")
@@ -126,7 +132,6 @@ private final class PinnedWindowMenuRow: NSView {
     private let rowButton = NSButton()
     private let removeButton = NSButton()
     private let highlightView = NSVisualEffectView()
-    private var trackingArea: NSTrackingArea?
 
     init(window: PinnedWindow, title: String, image: NSImage, removeTitle: String, onActivate: @escaping () -> Void, onRemove: @escaping () -> Void) {
         activate = onActivate
@@ -198,33 +203,11 @@ private final class PinnedWindowMenuRow: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    override func updateTrackingAreas() {
-        if let trackingArea {
-            removeTrackingArea(trackingArea)
-        }
-        let trackingArea = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-            owner: self
-        )
-        addTrackingArea(trackingArea)
-        self.trackingArea = trackingArea
-        super.updateTrackingAreas()
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        highlightView.isHidden = false
+    func setHighlighted(_ isHighlighted: Bool) {
+        highlightView.isHidden = !isHighlighted
         rowButton.attributedTitle = NSAttributedString(
             string: title,
-            attributes: [.foregroundColor: NSColor.selectedMenuItemTextColor]
-        )
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        highlightView.isHidden = true
-        rowButton.attributedTitle = NSAttributedString(
-            string: title,
-            attributes: [.foregroundColor: NSColor.labelColor]
+            attributes: [.foregroundColor: isHighlighted ? NSColor.selectedMenuItemTextColor : NSColor.labelColor]
         )
     }
 

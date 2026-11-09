@@ -687,6 +687,7 @@ final class DockController: ObservableObject {
             showsSettingsButton: previewMessage == DragMonitorStatus.previewUnavailable.message,
             imageAspectRatio: previewImage.map { Double($0.width) / Double(max($0.height, 1)) } ?? 16.0 / 9.0,
             previewPanelWidth: configuration.previewPanelWidth,
+            previewPanelHeight: configuration.automaticallySizesPreviewHeight ? nil : configuration.previewPanelHeight,
             appName: appName,
             windowTitle: activeWindow?.title,
             showsWindowTitle: true,
