@@ -35,6 +35,16 @@ final class SettingsWindowController: NSWindowController {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    func restoreAfterExternalApplication() {
+        guard let window, window.isVisible else { return }
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            guard let self, let window = self.window, window.isVisible else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
     func refreshLocalizedTitle() {
         window?.title = DockStrings.text(.settingsTitle, language: environment.configuration.language)
     }

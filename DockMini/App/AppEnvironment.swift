@@ -246,6 +246,7 @@ final class AppEnvironment: ObservableObject {
     func applicationDidBecomeActive() {
         refreshPermissionStatuses()
         schedulePermissionStatusRefresh()
+        settingsWindowController?.restoreAfterExternalApplication()
         guard pinningWasRequested else { return }
         startWindowPinning()
     }
