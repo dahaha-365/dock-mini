@@ -4,7 +4,9 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
-- Use native menu highlight tracking for pinned rows, add configurable global pin shortcuts, add Traditional Chinese and Korean, and allow manual preview-panel height.
+- Restore the Settings window as frontmost after closing System Settings, and make Settings resizable with native macOS scrolling behavior.
+- Default the global pin shortcut to `⌃⌘P`, allow recording a custom key combination or disabling it, and show `⚠️` when macOS reports the shortcut is already registered.
+- Use native menu highlight tracking for pinned rows, add Traditional Chinese and Korean, and allow manual preview-panel height.
 - Restore a successfully dropped window to its original position before showing its pinned icon; preserve pinning if Accessibility refuses restoration and document that macOS owns the native drag and Split View behavior.
 - Use an emoji close control for removing pinned windows in the menu-bar list.
 - Restore the Dock Mini Settings window after returning from System Settings, make permission retry actions refresh status first, and show a warning marker while any permission is missing.

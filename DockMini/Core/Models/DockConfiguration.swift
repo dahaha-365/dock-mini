@@ -50,7 +50,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
         previewPanelHeight: Double = 360,
         edgePosition: Double = 0.5,
         language: DockLanguage = .englishUS,
-        pinShortcut: PinShortcut = .commandOptionP
+        pinShortcut: PinShortcut = .defaultValue
     ) {
         self.edge = edge
         self.dockLength = Self.dockLengthRange.clamp(dockLength)
@@ -118,7 +118,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
             previewPanelHeight: try values.decodeIfPresent(Double.self, forKey: .previewPanelHeight) ?? 360,
             edgePosition: try values.decodeIfPresent(Double.self, forKey: .edgePosition) ?? 0.5,
             language: try values.decodeIfPresent(DockLanguage.self, forKey: .language) ?? .englishUS,
-            pinShortcut: try values.decodeIfPresent(PinShortcut.self, forKey: .pinShortcut) ?? .commandOptionP
+            pinShortcut: try values.decodeIfPresent(PinShortcut.self, forKey: .pinShortcut) ?? .defaultValue
         )
     }
 }

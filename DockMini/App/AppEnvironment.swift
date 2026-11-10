@@ -13,6 +13,7 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var activationRequiresAccessibility = false
     @Published private(set) var isPinnedPersistenceEnabled = false
     @Published private(set) var pendingReattachmentCount = 0
+    @Published private(set) var isPinShortcutConflicting = false
 
     let dockController: DockController
     let permissionManager: PermissionManaging
@@ -98,6 +99,9 @@ final class AppEnvironment: ObservableObject {
                 UserDefaults.standard.set(data, forKey: "dockMini.configuration")
             }
         }
+        globalHotKey.onRegistrationChange = { [weak self] isConflicting in
+            self?.isPinShortcutConflicting = isConflicting
+        }
         dockController.onChooseReattachment = { [weak self] window in
             self?.beginReattachment(id: window.id)
         }
@@ -116,6 +120,10 @@ final class AppEnvironment: ObservableObject {
         }
         dockController.apply(validated)
         settingsWindowController?.refreshLocalizedTitle()
+    }
+
+    func setPinShortcutRecording(_ isRecording: Bool) {
+        globalHotKey.update(shortcut: isRecording ? .disabled : configuration.pinShortcut)
     }
 
     func showDockPanel() {
@@ -228,17 +236,21 @@ final class AppEnvironment: ObservableObject {
     }
 
     func openInputMonitoringSettings() {
+        settingsWindowController?.prepareForExternalApplication()
         permissionManager.openInputMonitoringSettings()
         schedulePermissionStatusRefresh()
     }
 
     func openAccessibilitySettings() {
+        settingsWindowController?.prepareForExternalApplication()
         permissionManager.openAccessibilitySettings()
         schedulePermissionStatusRefresh()
     }
 
     func openScreenRecordingSettings() {
+        settingsWindowController?.prepareForExternalApplication()
         permissionManager.openScreenRecordingSettings()
+        schedulePermissionStatusRefresh()
     }
 
     func applicationDidBecomeActive() {

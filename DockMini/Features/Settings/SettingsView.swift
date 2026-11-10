@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var environment: AppEnvironment
+    @State private var isRecordingPinShortcut = false
 
     var body: some View {
         Form {
@@ -93,17 +94,36 @@ struct SettingsView: View {
             }
 
             Section(t(.windowPinning)) {
-                Picker(t(.pinShortcut), selection: Binding(
-                    get: { environment.configuration.pinShortcut },
-                    set: { shortcut in
-                        var next = environment.configuration
-                        next.pinShortcut = shortcut
-                        environment.updateConfiguration(next)
+                HStack {
+                    Text(t(.pinShortcut))
+                    Spacer()
+                    if environment.configuration.pinShortcut.isEnabled {
+                        Text(environment.configuration.pinShortcut.displayName)
+                            .font(.system(.body, design: .monospaced))
+                        if environment.isPinShortcutConflicting {
+                            Text("⚠️")
+                                .help(t(.shortcutConflict))
+                                .accessibilityLabel(t(.shortcutConflict))
+                        }
+                    } else {
+                        Text(t(.disabled))
+                            .foregroundStyle(.secondary)
                     }
-                )) {
-                    ForEach(PinShortcut.allCases) { shortcut in
-                        Text(shortcut == .disabled ? t(.disabled) : shortcut.displayName).tag(shortcut)
+                }
+                HStack {
+                    Button(isRecordingPinShortcut ? t(.pressShortcut) : t(.recordShortcut)) {
+                        isRecordingPinShortcut.toggle()
                     }
+                    .help(isRecordingPinShortcut ? t(.pressShortcut) : t(.recordShortcut))
+                    ShortcutRecorder(isRecording: $isRecordingPinShortcut) { shortcut in
+                        updatePinShortcut(shortcut)
+                    }
+                    .frame(width: 1, height: 1)
+                    Button(t(.disabled)) {
+                        updatePinShortcut(.disabled)
+                        isRecordingPinShortcut = false
+                    }
+                    .disabled(!environment.configuration.pinShortcut.isEnabled)
                 }
                 Text(environment.dragMonitorStatus.localizedMessage(language: environment.configuration.language))
                     .foregroundStyle(.secondary)
@@ -159,9 +179,12 @@ struct SettingsView: View {
                 }
             }
         }
+        .onChange(of: isRecordingPinShortcut) { isRecording in
+            environment.setPinShortcutRecording(isRecording)
+        }
         .formStyle(.grouped)
-        .frame(width: 560, height: 680)
-        .padding()
+        .frame(minWidth: 500, idealWidth: 560, minHeight: 420, idealHeight: 680)
+        .modifier(SettingsScrollBounceBehavior())
         .onAppear {
             environment.refreshPermissionStatusAndRetry()
         }
@@ -225,7 +248,24 @@ struct SettingsView: View {
         unit == "s" ? String(format: "%.1f s", value) : "\(Int(value)) \(unit)"
     }
 
+    private func updatePinShortcut(_ shortcut: PinShortcut) {
+        var next = environment.configuration
+        next.pinShortcut = shortcut
+        environment.updateConfiguration(next)
+    }
+
     private func t(_ key: DockStrings.Key) -> String {
         DockStrings.text(key, language: environment.configuration.language)
+    }
+}
+
+private struct SettingsScrollBounceBehavior: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 13.3, *) {
+            content.scrollBounceBehavior(.basedOnSize)
+        } else {
+            content
+        }
     }
 }

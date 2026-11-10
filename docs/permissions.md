@@ -4,7 +4,7 @@ Dock Mini's Settings language selector changes app-owned interface text. macOS-o
 
 Dock Mini may require:
 
-The configurable global pin shortcut uses Carbon's `RegisterEventHotKey` application hotkey facility. It does not install a global keyboard event tap or request Input Monitoring permission on its own. Pinning the active foreign window still requires the existing Accessibility authorization. Registration conflicts are logged and can be handled by choosing another shortcut or disabling it.
+The configurable global pin shortcut uses Carbon's `RegisterEventHotKey` application hotkey facility. It does not install a global keyboard event tap or request Input Monitoring permission on its own. Pinning the active foreign window still requires the existing Accessibility authorization. Dock Mini requests exclusive hotkey registration so macOS reports collisions with another exclusively registered application; Settings shows a warning emoji when the API reports a collision and allows the user to record a different combination or disable the shortcut. Carbon provides no public API for enumerating all application and system shortcuts, so Dock Mini cannot warn about every reserved or non-exclusive binding in advance.
 
 ## Accessibility
 

@@ -18,7 +18,8 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertEqual(configuration.previewMode, .pinnedSnapshot)
         XCTAssertEqual(configuration.language, .englishUS)
         XCTAssertTrue(configuration.automaticallySizesPreviewHeight)
-        XCTAssertEqual(configuration.pinShortcut, .commandOptionP)
+        XCTAssertEqual(configuration.pinShortcut, .defaultValue)
+        XCTAssertEqual(configuration.pinShortcut.displayName, "⌃⌘P")
     }
 
     func testConfigurationRoundTrips() throws {
@@ -52,7 +53,7 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertEqual(configuration.previewPanelWidth, 360)
         XCTAssertEqual(configuration.edgePosition, 0.5)
         XCTAssertEqual(configuration.language, .englishUS)
-        XCTAssertEqual(configuration.pinShortcut, .commandOptionP)
+        XCTAssertEqual(configuration.pinShortcut, .defaultValue)
         XCTAssertTrue(configuration.automaticallySizesPreviewHeight)
     }
 
@@ -69,10 +70,28 @@ final class DockConfigurationTests: XCTestCase {
     }
 
     func testPinShortcutConfigurationRoundTrips() throws {
-        let configuration = DockConfiguration(pinShortcut: .controlOptionP)
+        let shortcut = PinShortcut(keyCode: 12, modifiers: PinShortcut.commandModifier | PinShortcut.optionModifier, keyLabel: "Q")
+        let configuration = DockConfiguration(pinShortcut: shortcut)
         let data = try JSONEncoder().encode(configuration)
-        XCTAssertEqual(try JSONDecoder().decode(DockConfiguration.self, from: data).pinShortcut, .controlOptionP)
-        XCTAssertEqual(PinShortcut.allCases.count, 4)
+        XCTAssertEqual(try JSONDecoder().decode(DockConfiguration.self, from: data).pinShortcut, shortcut)
+        XCTAssertEqual(PinShortcut.disabled.isEnabled, false)
+    }
+
+    func testPinShortcutDecodesLegacyPresetValues() throws {
+        let data = Data("\"commandOptionP\"".utf8)
+        let shortcut = try JSONDecoder().decode(PinShortcut.self, from: data)
+        XCTAssertEqual(shortcut.displayName, "⌥⌘P")
+    }
+
+    func testPinShortcutRequiresModifiersAndFormatsCustomCombination() {
+        let invalid = PinShortcut(keyCode: 12, modifiers: 0, keyLabel: "Q")
+        let custom = PinShortcut(
+            keyCode: 12,
+            modifiers: PinShortcut.commandModifier | PinShortcut.controlModifier | PinShortcut.shiftModifier,
+            keyLabel: "q"
+        )
+        XCTAssertFalse(invalid.isEnabled)
+        XCTAssertEqual(custom.displayName, "⌃⇧⌘Q")
     }
 
     func testPreviewPanelGeometryAdaptsToImageAspectRatioAndScreenBounds() {

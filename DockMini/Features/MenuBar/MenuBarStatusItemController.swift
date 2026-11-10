@@ -7,6 +7,7 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private let menu = NSMenu()
     private var refreshTask: Task<Void, Never>?
+    private weak var highlightedPinnedRow: PinnedWindowMenuRow?
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -23,9 +24,21 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
     }
 
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-        for menuItem in menu.items {
-            (menuItem.view as? PinnedWindowMenuRow)?.setHighlighted(menuItem === item)
-        }
+        let row = item?.view as? PinnedWindowMenuRow
+        guard row !== highlightedPinnedRow else { return }
+        highlightedPinnedRow?.setHighlighted(false)
+        highlightedPinnedRow = row
+        row?.setHighlighted(true)
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        highlightedPinnedRow?.setHighlighted(false)
+        highlightedPinnedRow = nil
+    }
+
+    private func clearPinnedRowHighlight() {
+        highlightedPinnedRow?.setHighlighted(false)
+        highlightedPinnedRow = nil
     }
 
     private func configureStatusItem() {
@@ -35,6 +48,7 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
     }
 
     private func refreshMenu() {
+        clearPinnedRowHighlight()
         menu.removeAllItems()
         menu.addItem(NSMenuItem(
             title: text(.addActiveWindow),
@@ -204,6 +218,7 @@ private final class PinnedWindowMenuRow: NSView {
     required init?(coder: NSCoder) { nil }
 
     func setHighlighted(_ isHighlighted: Bool) {
+        guard highlightView.isHidden != !isHighlighted else { return }
         highlightView.isHidden = !isHighlighted
         rowButton.attributedTitle = NSAttributedString(
             string: title,

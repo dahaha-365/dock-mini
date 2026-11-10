@@ -18,7 +18,7 @@ Dock Mini is a native, Apple-Silicon-only macOS menu-bar utility. It runs as a s
 - Move the panel to a preferred screen edge, resize it directly, reorder window items and choose title/preview presentation.
 - Add the previously active app window and remove pins from the native menu-bar menu.
 - Choose the Dock Mini interface language in Settings: Simplified Chinese, Traditional Chinese, US English, French, German, Spanish, Japanese or Korean.
-- Assign a global keyboard shortcut to pin the active app window, and choose automatic or manual preview-panel height.
+- Record a global keyboard shortcut (default `⌃⌘P`) to pin the active app window, disable it, and choose automatic or manual preview-panel height.
 
 ## Requirements
 

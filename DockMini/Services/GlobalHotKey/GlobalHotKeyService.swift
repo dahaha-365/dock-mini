@@ -9,6 +9,7 @@ final class GlobalHotKeyService {
     private var hotKey: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
     var onPress: (() -> Void)?
+    var onRegistrationChange: ((Bool) -> Void)?
 
     init() {
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -30,30 +31,35 @@ final class GlobalHotKeyService {
             UnregisterEventHotKey(hotKey)
             self.hotKey = nil
         }
-        guard shortcut != .disabled else { return }
+        guard shortcut.isEnabled else {
+            onRegistrationChange?(false)
+            return
+        }
         var registeredHotKey: EventHotKeyRef?
         let result = RegisterEventHotKey(
-            UInt32(kVK_ANSI_P),
+            shortcut.keyCode,
             modifiers(for: shortcut),
             hotKeyID,
             GetApplicationEventTarget(),
-            0,
+            OptionBits(kEventHotKeyExclusive),
             &registeredHotKey
         )
         guard result == noErr else {
             logger.error("Unable to register global hotkey: \(result, privacy: .public)")
+            onRegistrationChange?(result == eventHotKeyExistsErr)
             return
         }
         hotKey = registeredHotKey
+        onRegistrationChange?(false)
     }
 
     private func modifiers(for shortcut: PinShortcut) -> UInt32 {
-        switch shortcut {
-        case .commandOptionP: UInt32(cmdKey | optionKey)
-        case .commandShiftP: UInt32(cmdKey | shiftKey)
-        case .controlOptionP: UInt32(controlKey | optionKey)
-        case .disabled: 0
-        }
+        var carbonModifiers: UInt32 = 0
+        if shortcut.modifiers & PinShortcut.commandModifier != 0 { carbonModifiers |= UInt32(cmdKey) }
+        if shortcut.modifiers & PinShortcut.optionModifier != 0 { carbonModifiers |= UInt32(optionKey) }
+        if shortcut.modifiers & PinShortcut.controlModifier != 0 { carbonModifiers |= UInt32(controlKey) }
+        if shortcut.modifiers & PinShortcut.shiftModifier != 0 { carbonModifiers |= UInt32(shiftKey) }
+        return carbonModifiers
     }
 
     deinit {

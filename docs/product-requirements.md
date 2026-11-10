@@ -36,7 +36,7 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 - The dock's reveal/hide state tracks pointer presence in both the dock and its preview; exiting the dock for the preview cancels pending auto-hide, and hiding is scheduled only after exiting both.
 - A preview is opened on hover and closed on pointer exit after a short grace period.
 - Preview width is configurable in Settings; height follows the captured window's aspect ratio by default, with an optional manual height and display-bound clamping.
-- A configurable system global hotkey adds the previously active foreign app's current window; it uses the existing exact-window validation and Accessibility requirements.
+- A configurable system global hotkey (default `⌃⌘P`) adds the previously active foreign app's current window; it uses the existing exact-window validation and Accessibility requirements. Settings supports recording a custom shortcut or disabling it and shows a warning emoji when exclusive registration reports a conflict.
 - A pinned item represents a window instance, not a bundle identifier.
 - Ordinal badges are computed among currently pinned windows for the same bundle identifier, in insertion order.
 - If a window cannot be resolved or controlled, show a recoverable unavailable state rather than silently activating a different window.
@@ -57,6 +57,8 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 - A left/right-edge panel keeps a visible clearance from the adjacent top/bottom edge; a bottom-edge panel keeps clearance from both left/right ends. Drag resizing keeps the edge opposite the dragged handle anchored, so the panel follows the cursor while the other edge remains stationary.
 - The menu-bar pinned-window list shows each app icon and title, with a compact red close icon on the same row; do not use a trash icon or a separate remove menu item.
 - Settings lets users select Simplified Chinese, Traditional Chinese, US English, French, German, Spanish, Japanese or Korean; the selection persists with Dock configuration and applies to Settings, menu-bar, panel, preview, and actionable status/dialog text.
+- Settings window can be resized; its form remains reachable through native scrolling, and scrollbars follow the user's macOS scroller style and visibility preference.
+- After opening a privacy pane from Dock Mini Settings and closing System Settings, Dock Mini returns to the foreground and its visible Settings window becomes the key window.
 - Resize cursor presentation and mouse hit testing use one AppKit edge-hit resolver and tracking area; resizing updates the panel frame without rebuilding SwiftUI content until the drag ends.
 - Pinned item slots reserve a stable title row even when titles are hidden, preventing icon positions from jumping when display preferences or window data changes.
 
