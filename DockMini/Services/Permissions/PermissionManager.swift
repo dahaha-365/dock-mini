@@ -13,6 +13,7 @@ final class PermissionManager: PermissionManaging {
 
     func requestAccessibilityAccess() -> Bool {
         guard !accessibilityAuthorized() else { return true }
+        activateForSystemPrompt()
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
         return accessibilityAuthorized()
@@ -28,7 +29,7 @@ final class PermissionManager: PermissionManaging {
 
     func requestInputMonitoringAccess() -> Bool {
         guard !inputMonitoringAuthorized() else { return true }
-        NSApp.activate(ignoringOtherApps: true)
+        activateForSystemPrompt()
         _ = CGRequestListenEventAccess()
         return inputMonitoringAuthorized()
     }
@@ -43,12 +44,18 @@ final class PermissionManager: PermissionManaging {
 
     func requestScreenRecordingAccess() -> Bool {
         guard !screenRecordingAuthorized() else { return true }
+        activateForSystemPrompt()
         _ = CGRequestScreenCaptureAccess()
         return screenRecordingAuthorized()
     }
 
     func openScreenRecordingSettings() {
         openPrivacySettings(pane: .screenRecording)
+    }
+
+    /// macOS presents permission prompts behind a background app's windows, so bring Dock Mini forward first.
+    private func activateForSystemPrompt() {
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private func openPrivacySettings(pane: PrivacySettingsPane) {

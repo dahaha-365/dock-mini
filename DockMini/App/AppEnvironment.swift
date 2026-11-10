@@ -264,9 +264,9 @@ final class AppEnvironment: ObservableObject {
     private func schedulePermissionStatusRefresh() {
         permissionStatusRefreshTask?.cancel()
         permissionStatusRefreshTask = Task { @MainActor [weak self] in
-            for _ in 0..<120 {
+            for _ in 0..<240 {
                 do {
-                    try await Task.sleep(for: .milliseconds(500))
+                    try await Task.sleep(for: .milliseconds(250))
                 } catch {
                     return
                 }
@@ -517,7 +517,6 @@ final class AppEnvironment: ObservableObject {
         )
         guard result == .pinned else { return result }
         let pinnedWindow = PinnedWindow(candidate: candidate)
-        let restoredPosition = windowDiscovery.restoreWindowPosition(candidate)
         if let insertionIndex {
             pinnedWindows = PinnedWindowOrder.inserting(pinnedWindow, into: pinnedWindows, at: insertionIndex)
         } else {
@@ -526,14 +525,22 @@ final class AppEnvironment: ObservableObject {
         syncPinnedPersistence()
         updatePersistenceState()
         dockController.updatePinnedWindows(pinnedWindows)
-        if !restoredPosition {
-            activationErrorMessage = localized(.restorePositionFailed)
-            dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
-        }
+        restorePinnedWindowPosition(candidate)
         if configuration.previewMode == .pinnedSnapshot {
             dockController.captureSnapshotForPinnedWindow(pinnedWindow)
         }
         return .pinned
+    }
+
+    private func restorePinnedWindowPosition(_ candidate: WindowCandidate) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard await windowDiscovery.restoreWindowPosition(candidate) else {
+                activationErrorMessage = localized(.restorePositionFailed)
+                dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+                return
+            }
+        }
     }
 
     private func handleWindowLifecycle(_ event: WindowLifecycleEvent) {

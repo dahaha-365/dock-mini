@@ -7,7 +7,7 @@ protocol WindowDiscovering {
     func allSessionWindowCandidates() async throws -> [WindowCandidate]
     func candidate(at point: CGPoint, excludingProcessID: Int32) -> WindowCandidate?
     func isCurrent(_ candidate: WindowCandidate) -> Bool
-    func restoreWindowPosition(_ candidate: WindowCandidate) -> Bool
+    func restoreWindowPosition(_ candidate: WindowCandidate) async -> Bool
 }
 
 @MainActor

@@ -96,7 +96,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         return WindowCandidateResolver.isCurrent(candidate, among: current)
     }
 
-    func restoreWindowPosition(_ candidate: WindowCandidate) -> Bool {
+    func restoreWindowPosition(_ candidate: WindowCandidate) async -> Bool {
         guard AXIsProcessTrusted(),
               let rows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return false }
@@ -117,24 +117,17 @@ final class WindowDiscoveryService: WindowDiscovering {
             )?.matchesRuntimeIdentity(of: currentCandidate) == true
         }
         guard matches.count == 1, let window = matches.first else { return false }
-        var displayGeometry: DisplayGeometry?
-        for screen in NSScreen.screens {
-            guard let identifier = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else { continue }
-            let geometry = DisplayGeometry(
-                identifier: identifier,
-                frame: screen.frame,
-                visibleFrame: screen.visibleFrame,
-                coreGraphicsBounds: CGDisplayBounds(identifier)
-            )
-            if geometry.coreGraphicsBounds.contains(CGPoint(x: candidate.bounds.midX, y: candidate.bounds.midY)) {
-                displayGeometry = geometry
-                break
-            }
+        // AX positions use the same global top-left coordinate space as CGWindow bounds, not AppKit's bottom-left space.
+        let target = candidate.bounds.origin
+        let start = accessibilityBounds(of: window)?.origin ?? target
+        for position in WindowRestoreAnimation.positions(from: start, to: target, frameCount: WindowRestoreAnimation.frameCount) {
+            var framePosition = position
+            guard let value = AXValueCreate(.cgPoint, &framePosition),
+                  AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success
+            else { return false }
+            try? await Task.sleep(for: WindowRestoreAnimation.frameDelay)
         }
-        guard let displayGeometry else { return false }
-        var originalPosition = displayGeometry.appKitRect(fromCoreGraphics: candidate.bounds).origin
-        guard let value = AXValueCreate(.cgPoint, &originalPosition) else { return false }
-        return AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success
+        return true
     }
 
     func isProcessRunning(_ processIdentifier: Int32) -> Bool {

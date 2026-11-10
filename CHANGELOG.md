@@ -4,6 +4,10 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Animate the window's return to its original position after pinning, and animate pinned items out of the Dock panel when they are removed or dragged out.
+- Fix pinned windows shifting vertically after being dropped into Dock Mini by restoring their original position in the Accessibility coordinate space.
+- Increase the default Settings window height from 680 to 760 points.
+- Bring Dock Mini forward before every system permission prompt and poll permission status every 250 ms for up to 60 seconds after a request, so grants appear sooner.
 - Restore the Settings window as frontmost after closing System Settings, and make Settings resizable with native macOS scrolling behavior.
 - Default the global pin shortcut to `⌃⌘P`, allow recording a custom key combination or disabling it, and show `⚠️` when macOS reports the shortcut is already registered.
 - Use native menu highlight tracking for pinned rows, add Traditional Chinese and Korean, and allow manual preview-panel height.

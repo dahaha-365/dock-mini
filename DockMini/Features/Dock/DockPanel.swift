@@ -250,6 +250,7 @@ private struct DockPanelContent: View {
             maxHeight: .infinity,
             alignment: .center
         )
+        .animation(.easeInOut(duration: configuration.animationDuration), value: pinnedWindows.map(\.id))
         .padding(10)
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .background {
@@ -354,6 +355,7 @@ private struct DockPanelContent: View {
                             lastReorderTargetID = nil
                         }
                 )
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
                 if window.availability == .windowUnavailable {
                     Button(t(.tryAgain)) { onRetryWindow(window) }
                         .font(.caption2)

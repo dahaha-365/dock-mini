@@ -183,7 +183,7 @@ struct SettingsView: View {
             environment.setPinShortcutRecording(isRecording)
         }
         .formStyle(.grouped)
-        .frame(minWidth: 500, idealWidth: 560, minHeight: 420, idealHeight: 680)
+        .frame(minWidth: 500, idealWidth: 560, minHeight: 420, idealHeight: 760)
         .modifier(SettingsScrollBounceBehavior())
         .onAppear {
             environment.refreshPermissionStatusAndRetry()
