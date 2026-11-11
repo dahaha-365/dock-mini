@@ -124,6 +124,12 @@ final class DockPanel: NSPanel {
         hostingView.updatePanelConfiguration(configuration)
     }
 
+    func itemScreenFrame(for id: UUID) -> CGRect? {
+        guard let frame = itemFrames[id] else { return nil }
+        let hitFrame = DockItemLayout.hitFrame(forItemFrame: frame, configuration: hostingView.panelConfiguration)
+        return convertToScreen(hostingView.convert(hitFrame, to: nil))
+    }
+
     func insertionIndex(atScreenPoint point: NSPoint) -> Int? {
         let windowPoint = convertPoint(fromScreen: point)
         let localPoint = hostingView.convert(windowPoint, from: nil)
@@ -369,7 +375,7 @@ private struct DockPanelContent: View {
                             .frame(height: 14)
                             .opacity(configuration.showsWindowTitles ? 1 : 0)
                     }
-                    .padding(.top, DockItemLayout.badgeInset)
+                    .padding(.vertical, DockItemLayout.badgeInset)
                     .opacity(window.availability == .available ? 1 : 0.45)
                     .frame(width: itemSize.width, height: itemSize.height)
                 }
@@ -405,21 +411,6 @@ private struct DockPanelContent: View {
                             key: DockItemFramePreferenceKey.self,
                             value: [window.id: geometry.frame(in: .named("dockPanel"))]
                         )
-                    }
-                }
-                .overlay(alignment: .topLeading) {
-                    if hoveredWindowID == window.id {
-                        Button {
-                            onRemoveWindow(window)
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .symbolRenderingMode(.palette)
-                                .foregroundStyle(.white, .red)
-                                .font(.system(size: 14))
-                        }
-                        .buttonStyle(.plain)
-                        .help(t(.removeFromDock))
-                        .accessibilityLabel(t(.removeFromDock))
                     }
                 }
                 .simultaneousGesture(

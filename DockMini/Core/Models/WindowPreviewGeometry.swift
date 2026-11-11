@@ -16,7 +16,8 @@ enum WindowPreviewGeometry {
         edge: DockEdge,
         preferredWidth: Double,
         imageAspectRatio: Double,
-        preferredHeight: Double? = nil
+        preferredHeight: Double? = nil,
+        anchorFrame: CGRect? = nil
     ) -> CGRect {
         let margin = screenMargin
         let gap = 12.0
@@ -32,15 +33,16 @@ enum WindowPreviewGeometry {
         let x: CGFloat
         let y: CGFloat
 
+        let anchor = anchorFrame ?? dockFrame
         switch edge {
         case .left:
             x = dockFrame.maxX + gap
-            y = dockFrame.midY - height / 2
+            y = anchor.midY - height / 2
         case .right:
             x = dockFrame.minX - width - gap
-            y = dockFrame.midY - height / 2
+            y = anchor.midY - height / 2
         case .bottom:
-            x = dockFrame.midX - width / 2
+            x = anchor.midX - width / 2
             y = dockFrame.maxY + gap
         }
 

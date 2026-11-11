@@ -51,6 +51,7 @@ final class WindowPreviewPanel: NSPanel {
         showsWindowTitle: Bool,
         language: DockLanguage,
         dockFrame: CGRect,
+        anchorFrame: CGRect?,
         visibleFrame: CGRect,
         edge: DockEdge,
         onPointerEntered: @escaping () -> Void,
@@ -82,7 +83,8 @@ final class WindowPreviewPanel: NSPanel {
             edge: edge,
             preferredWidth: previewPanelWidth,
             imageAspectRatio: imageAspectRatio,
-            preferredHeight: previewPanelHeight
+            preferredHeight: previewPanelHeight,
+            anchorFrame: anchorFrame
         )
         setFrame(rect, display: true)
         orderFrontRegardless()

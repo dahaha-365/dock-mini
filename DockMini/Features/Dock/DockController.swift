@@ -704,6 +704,7 @@ final class DockController: ObservableObject {
             showsWindowTitle: true,
             language: configuration.language,
             dockFrame: panel?.frame ?? .zero,
+            anchorFrame: activePreviewID.flatMap { panel?.itemScreenFrame(for: $0) },
             visibleFrame: screen.visibleFrame,
             edge: configuration.edge,
             onPointerEntered: { [weak self] in self?.previewPointerEntered() },

@@ -4,6 +4,9 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Remove the duplicate close badge so each pinned item shows one.
+- Center the icon and title block vertically in a bottom-edge Dock panel.
+- Align the preview panel with the hovered icon's center line on the side nearest the icon.
 - Fix unresponsive "Choose Window" and "Try Again" actions: they now float over the icon on hover, take no layout space, and are no longer disabled by their parent button.
 - Place the red close badge at the icon's top-left corner, and shrink each item's hit region to the icon column so empty panel space remains draggable. Item hit regions now follow the real layout instead of hand-computed positions.
 
