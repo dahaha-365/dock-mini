@@ -4,6 +4,9 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Show the Dock Mini icon on toast notices so their source is clear.
+- List restorable windows the way Mission Control does: Accessibility standard windows matched to their window IDs, foreground windows first.
+- Size the preview panel to each pinned window's last known aspect ratio while its next image loads.
 - Remove the close badge from pinned items; drag an item out of the panel or use its context menu to remove it.
 - Show transient window-pinning notices (such as no active app window) as a toast at the top of the screen instead of inside the Dock panel.
 - Choose the dragged window by its Accessibility frame when overlay windows (common in Chrome) sit above it, so those windows can be pinned.

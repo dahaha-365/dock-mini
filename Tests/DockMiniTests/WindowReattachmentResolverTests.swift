@@ -67,4 +67,14 @@ final class WindowReattachmentResolverTests: XCTestCase {
 
         XCTAssertEqual(match?.windowID, 10)
     }
+
+    func testOnlyAccessibilityStandardWindowsAreChoices() {
+        let xcodeMain = window(1, width: 900, height: 700, onScreen: true)
+        let xcodeHelper = WindowCandidate(windowID: 2, processIdentifier: 42, bundleIdentifier: "com.apple.dt.Xcode", title: nil, ownerName: "Xcode", bounds: CGRect(x: 0, y: 0, width: 800, height: 600), isOnScreen: true)
+        let frames = [xcodeMain.bounds]
+
+        let choices = WindowReattachmentResolver.standardWindowCandidates(matching: frames, among: [xcodeMain, xcodeHelper])
+
+        XCTAssertEqual(choices.map(\.windowID), [1])
+    }
 }

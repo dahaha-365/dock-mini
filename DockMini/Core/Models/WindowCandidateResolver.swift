@@ -132,7 +132,7 @@ enum WindowCandidateResolver {
         return windowsAtPoint.count == 1 && windowsAtPoint[0].matchesRuntimeIdentity(of: candidate)
     }
 
-    private static func boundsMatch(_ first: CGRect, _ second: CGRect) -> Bool {
+    static func boundsMatch(_ first: CGRect, _ second: CGRect) -> Bool {
         abs(first.minX - second.minX) <= 3 &&
             abs(first.minY - second.minY) <= 3 &&
             abs(first.width - second.width) <= 6 &&

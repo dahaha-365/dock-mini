@@ -435,7 +435,7 @@ final class AppEnvironment: ObservableObject {
             var didReattach = false
             for savedWindow in pinnedWindows where savedWindow.availability == .needsReattachment {
                 let savedItem = PersistedPinnedWindow(window: savedWindow)
-                let eligible = WindowReattachmentResolver.candidates(for: savedItem, among: candidates)
+                let eligible = windowDiscovery.reattachableWindowCandidates(bundleIdentifier: savedWindow.bundleIdentifier)
                 guard eligible.count == 1,
                       let candidate = eligible.first,
                       WindowReattachmentResolver.canReattach(candidate, to: savedItem, among: candidates),
@@ -463,10 +463,7 @@ final class AppEnvironment: ObservableObject {
         Task { @MainActor in
             do {
                 let candidates = try await windowDiscovery.allSessionWindowCandidates()
-                let eligible = WindowReattachmentResolver.candidates(
-                    for: PersistedPinnedWindow(window: savedWindow),
-                    among: candidates
-                )
+                let eligible = windowDiscovery.reattachableWindowCandidates(bundleIdentifier: savedWindow.bundleIdentifier)
                 guard !eligible.isEmpty else {
                     toast.show(localized(.noCurrentWindows))
                     return

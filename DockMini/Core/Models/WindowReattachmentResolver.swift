@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 enum WindowReattachmentResolver {
@@ -9,12 +10,29 @@ enum WindowReattachmentResolver {
         for savedItem: PersistedPinnedWindow,
         among candidates: [WindowCandidate]
     ) -> [WindowCandidate] {
+        foregroundFirst(candidates.filter {
+            $0.bundleIdentifier == savedItem.bundleIdentifier && isRealWindow($0)
+        })
+    }
+
+    /// Keeps the candidates whose frames match an Accessibility standard window: the windows Mission Control lists.
+    static func standardWindowCandidates(
+        matching accessibilityFrames: [CGRect],
+        among candidates: [WindowCandidate]
+    ) -> [WindowCandidate] {
+        var result: [WindowCandidate] = []
+        for frame in accessibilityFrames {
+            let matches = candidates.filter { WindowCandidateResolver.boundsMatch($0.bounds, frame) }
+            guard matches.count == 1, let match = matches.first,
+                  !result.contains(where: { $0.windowID == match.windowID })
+            else { continue }
+            result.append(match)
+        }
+        return result
+    }
+
+    static func foregroundFirst(_ candidates: [WindowCandidate]) -> [WindowCandidate] {
         candidates.enumerated()
-            .filter { _, candidate in
-                candidate.bundleIdentifier == savedItem.bundleIdentifier &&
-                    candidate.bounds.width >= minimumWindowSide &&
-                    candidate.bounds.height >= minimumWindowSide
-            }
             .sorted { lhs, rhs in
                 if lhs.element.isOnScreen != rhs.element.isOnScreen {
                     return lhs.element.isOnScreen
@@ -22,6 +40,10 @@ enum WindowReattachmentResolver {
                 return lhs.offset < rhs.offset
             }
             .map(\.element)
+    }
+
+    static func isRealWindow(_ candidate: WindowCandidate) -> Bool {
+        candidate.bounds.width >= minimumWindowSide && candidate.bounds.height >= minimumWindowSide
     }
 
     static func canReattach(

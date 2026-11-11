@@ -57,6 +57,44 @@ final class WindowDiscoveryService: WindowDiscovering {
         return rows.compactMap(makeCandidate(from:))
     }
 
+    /// Windows of an app that Mission Control lists: Accessibility standard windows (including minimized and
+    /// other-space windows), matched to their CoreGraphics window IDs. Falls back to real-sized CG windows
+    /// when Accessibility is not trusted.
+    func reattachableWindowCandidates(bundleIdentifier: String) -> [WindowCandidate] {
+        guard let rows = CGWindowListCopyWindowInfo(
+            [.optionAll, .excludeDesktopElements],
+            kCGNullWindowID
+        ) as? [[String: Any]] else { return [] }
+        let realWindows = rows.compactMap(makeCandidate(from:)).filter {
+            $0.bundleIdentifier == bundleIdentifier && WindowReattachmentResolver.isRealWindow($0)
+        }
+        guard AXIsProcessTrusted() else {
+            return WindowReattachmentResolver.foregroundFirst(realWindows)
+        }
+
+        var result: [WindowCandidate] = []
+        for processIdentifier in Set(realWindows.map(\.processIdentifier)) {
+            var windowsReference: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(
+                AXUIElementCreateApplication(pid_t(processIdentifier)),
+                kAXWindowsAttribute as CFString,
+                &windowsReference
+            ) == .success, let windows = windowsReference as? [AXUIElement] else { continue }
+            let standardFrames = windows.compactMap { window -> CGRect? in
+                var subroleReference: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subroleReference) == .success,
+                      (subroleReference as? String) == (kAXStandardWindowSubrole as String)
+                else { return nil }
+                return accessibilityBounds(of: window)
+            }
+            result += WindowReattachmentResolver.standardWindowCandidates(
+                matching: standardFrames,
+                among: realWindows.filter { $0.processIdentifier == processIdentifier }
+            )
+        }
+        return WindowReattachmentResolver.foregroundFirst(result)
+    }
+
     func candidate(at point: CGPoint, excludingProcessID: Int32) -> WindowCandidate? {
         guard let rows = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements],

@@ -19,6 +19,8 @@ final class DockController: ObservableObject {
     private var activePreviewID: UUID?
     private var pinnedSnapshots: [UUID: CGImage] = [:]
     private var pinnedSnapshotMessages: [UUID: String] = [:]
+    /// Last known preview aspect ratio per window, so the panel is sized to that window while its next image loads.
+    private var previewAspectRatios: [UUID: Double] = [:]
     var onActivateWindow: ((PinnedWindow) -> Void)?
     var onOpenAccessibilitySettings: (() -> Void)?
     var onPreviewWindow: ((PinnedWindow, @escaping (CGImage?) -> Void) -> Void)?
@@ -462,6 +464,7 @@ final class DockController: ObservableObject {
         let activeIDs = Set(windows.map(\.id))
         pinnedSnapshots = pinnedSnapshots.filter { activeIDs.contains($0.key) }
         pinnedSnapshotMessages = pinnedSnapshotMessages.filter { activeIDs.contains($0.key) }
+        previewAspectRatios = previewAspectRatios.filter { activeIDs.contains($0.key) }
         snapshotCaptureIDs.formIntersection(activeIDs)
         if let activePreviewID, !windows.contains(where: { $0.id == activePreviewID }) {
             stopPreview()
@@ -510,6 +513,7 @@ final class DockController: ObservableObject {
                 return
             }
             self.pinnedSnapshots[window.id] = image
+            self.previewAspectRatios[window.id] = Self.aspectRatio(of: image)
             self.pinnedSnapshotMessages.removeValue(forKey: window.id)
             if self.activePreviewID == window.id {
                 self.previewImage = image
@@ -591,6 +595,9 @@ final class DockController: ObservableObject {
             self.showPreviewPanel()
             let deliver: (CGImage?) -> Void = { [weak self] image in
                 guard let self, self.previewGeneration == generation else { return }
+                if let image {
+                    self.previewAspectRatios[window.id] = Self.aspectRatio(of: image)
+                }
                 self.previewImage = image
                 self.previewMessage = image == nil ? DragMonitorStatus.previewUnavailable.message : nil
                 self.showPreviewPanel()
@@ -671,6 +678,10 @@ final class DockController: ObservableObject {
         stopPreview()
     }
 
+    private static func aspectRatio(of image: CGImage) -> Double {
+        Double(image.width) / Double(max(image.height, 1))
+    }
+
     private func showPreviewPanel() {
         guard let screen = currentDockScreen() else { return }
         let activeWindow = pinnedWindows.first { $0.id == activePreviewID }
@@ -693,7 +704,9 @@ final class DockController: ObservableObject {
             image: previewImage,
             message: previewMessageText,
             showsSettingsButton: previewMessage == DragMonitorStatus.previewUnavailable.message,
-            imageAspectRatio: previewImage.map { Double($0.width) / Double(max($0.height, 1)) } ?? 16.0 / 9.0,
+            imageAspectRatio: previewImage.map(Self.aspectRatio(of:))
+                ?? activePreviewID.flatMap { previewAspectRatios[$0] }
+                ?? 16.0 / 9.0,
             previewPanelWidth: configuration.previewPanelWidth,
             previewPanelHeight: configuration.automaticallySizesPreviewHeight ? nil : configuration.previewPanelHeight,
             appName: appName,

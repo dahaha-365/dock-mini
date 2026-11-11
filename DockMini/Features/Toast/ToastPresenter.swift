@@ -67,12 +67,19 @@ private struct ToastView: View {
     let message: String
 
     var body: some View {
-        Text(message)
-            .font(.callout)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .background(.regularMaterial, in: Capsule())
-            .fixedSize()
+        HStack(spacing: 8) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 18, height: 18)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.callout)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(.regularMaterial, in: Capsule())
+        .fixedSize()
     }
 }
