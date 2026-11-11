@@ -55,16 +55,16 @@ enum DockResizeCursorResolver {
     static func cursorRegions(
         size: CGSize,
         edge: DockEdge,
-        revealStrip: Double
+        inset: CGFloat
     ) -> [DockResizeCursorRegion] {
         let width = size.width
         let height = size.height
         let isVerticalDock = edge != .bottom
         let thickness = isVerticalDock ? width : height
         let length = isVerticalDock ? height : width
-        let resizeDepth = min(max(CGFloat(revealStrip + 16), 24), thickness)
+        let resizeDepth = min(max(inset, 1), thickness)
         let cornerDepth = min(28, length / 3)
-        let shortEdgeDepth = min(16, length / 3)
+        let shortEdgeDepth = min(DockItemLayout.edgePadding, length / 3)
 
         guard width > 0, height > 0 else { return [] }
 
@@ -97,9 +97,9 @@ enum DockResizeCursorResolver {
         at point: CGPoint,
         size: CGSize,
         edge: DockEdge,
-        revealStrip: Double
+        inset: CGFloat
     ) -> DockResizeHandle? {
-        cursorRegions(size: size, edge: edge, revealStrip: revealStrip)
+        cursorRegions(size: size, edge: edge, inset: inset)
             .first(where: { $0.rect.contains(point) })?
             .handle
     }

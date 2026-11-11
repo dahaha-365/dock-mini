@@ -13,9 +13,20 @@ enum DockItemLayout {
 
     static func size(for configuration: DockConfiguration) -> CGSize {
         CGSize(
-            width: configuration.edge == .bottom ? 84 : max(configuration.thickness - 20, 28),
+            width: configuration.edge == .bottom ? 84 : iconSide(for: configuration) + 2 * badgeInset,
             height: iconSide(for: configuration) + 2 * badgeInset
         )
+    }
+
+    /// Item extent across the dock's thickness axis.
+    static func crossExtent(for configuration: DockConfiguration) -> CGFloat {
+        let size = size(for: configuration)
+        return configuration.edge == .bottom ? size.height : size.width
+    }
+
+    /// Thickness-axis band that stays free of items, so resizing never overlaps an icon's hit area.
+    static func resizeInset(for configuration: DockConfiguration) -> CGFloat {
+        max(1, (configuration.thickness - crossExtent(for: configuration)) / 2)
     }
 
     /// Hover title capsules are capped at 1.5x the icon so they stay inside the panel and can scroll visibly.

@@ -7,6 +7,7 @@ struct WindowCandidate: Hashable, Sendable {
     let title: String?
     let ownerName: String?
     let bounds: CGRect
+    var isOnScreen: Bool = true
 
     func matchesRuntimeIdentity(of other: WindowCandidate) -> Bool {
         windowID == other.windowID &&

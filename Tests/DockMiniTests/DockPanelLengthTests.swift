@@ -66,4 +66,12 @@ final class TitleMarqueeTests: XCTestCase {
         XCTAssertEqual(TitleMarquee.travel(elapsed: elapsed, textWidth: 200), 0, accuracy: 0.001)
         XCTAssertLessThan(TitleMarquee.travel(elapsed: elapsed + 0.5, textWidth: 200), cycle)
     }
+
+    func testResizeInsetIsWhatIsLeftAroundTheItemCell() {
+        let thick = DockConfiguration(edge: .left, dockLength: 360, thickness: 68, iconSize: 42)
+        let thin = DockConfiguration(edge: .left, dockLength: 360, thickness: 48, iconSize: 42)
+
+        XCTAssertEqual(DockItemLayout.resizeInset(for: thick), (68 - (42 + 16)) / 2, accuracy: 0.01)
+        XCTAssertEqual(DockItemLayout.resizeInset(for: thin), 2, accuracy: 0.01)
+    }
 }

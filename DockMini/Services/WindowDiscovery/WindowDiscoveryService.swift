@@ -178,7 +178,8 @@ final class WindowDiscoveryService: WindowDiscovering {
             bundleIdentifier: bundleID,
             title: row[kCGWindowName as String] as? String,
             ownerName: owner,
-            bounds: bounds
+            bounds: bounds,
+            isOnScreen: (row[kCGWindowIsOnscreen as String] as? Bool) ?? false
         )
     }
 

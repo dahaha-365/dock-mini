@@ -47,7 +47,6 @@ final class DockController: ObservableObject {
     private var isStarted = false
     private var dropInsertionIndex: Int?
     private let dragIconPanel = DragIconPanel()
-    private let titlePanel = DockTitlePanel()
     var activePreviewWindowID: UUID? { activePreviewID }
 
     func apply(_ configuration: DockConfiguration) {
@@ -60,11 +59,7 @@ final class DockController: ObservableObject {
             pinnedSnapshotMessages.removeAll()
             snapshotCaptureIDs.removeAll()
         }
-        if activeResizeHandle == nil {
-            updatePanelContent()
-        } else {
-            panel?.updateConfiguration(configuration)
-        }
+        updatePanelContent()
         pinningMessage = pinningStatus?.localizedMessage(language: configuration.language)
         positionPanel()
         if previewPanel != nil && activeResizeHandle == nil {
@@ -320,6 +315,8 @@ final class DockController: ObservableObject {
         }
         updated = updated.validated()
         configuration = updated
+        // Re-render every resize step so icons scale live with the panel.
+        updatePanelContent()
         switch updated.edge {
         case .left, .right:
             let origin = DockResizeResolver.origin(
@@ -455,7 +452,6 @@ final class DockController: ObservableObject {
         screenObserverTokens.removeAll()
         _ = revealState.handle(.stop)
         dragIconPanel.hide()
-        titlePanel.hide()
         panel?.close()
         panel = nil
     }
@@ -548,7 +544,6 @@ final class DockController: ObservableObject {
     }
 
     private func updatePanelContent() {
-        guard activeResizeHandle == nil else { return }
         panel?.apply(
             configuration,
             pinnedWindows: pinnedWindows,
@@ -576,7 +571,6 @@ final class DockController: ObservableObject {
     }
 
     private func previewEntered(_ window: PinnedWindow) {
-        showTitle(for: window)
         guard window.availability == .available else { return }
         cancelPreviewStopTask()
         guard activePreviewID != window.id else { return }
@@ -623,7 +617,6 @@ final class DockController: ObservableObject {
     }
 
     private func previewExited() {
-        hideTitle()
         cancelPreviewStopTask()
         if previewStartTask != nil {
             previewGeneration &+= 1
@@ -751,30 +744,6 @@ final class DockController: ObservableObject {
         } else {
             dragIconPanel.hide()
         }
-    }
-
-    private func showTitle(for window: PinnedWindow) {
-        guard configuration.showsWindowTitles,
-              window.availability == .available,
-              let panel,
-              let anchor = panel.itemScreenFrame(for: window.id),
-              let screen = panel.screen
-        else {
-            hideTitle()
-            return
-        }
-        titlePanel.show(
-            title: window.title ?? window.displayLabel,
-            maximumWidth: DockItemLayout.titleMaximumWidth(for: configuration),
-            anchor: anchor,
-            dockFrame: panel.frame,
-            edge: configuration.edge,
-            visibleFrame: screen.visibleFrame
-        )
-    }
-
-    private func hideTitle() {
-        titlePanel.hide()
     }
 
     func clearDropInsertion() {

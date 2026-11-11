@@ -1,11 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// Title capsule shown outside the Dock panel: sized to its text up to a maximum width; longer titles scroll continuously like a marquee.
+/// Hover title capsule: sized to its text up to a maximum width; longer titles scroll continuously like a marquee.
 /// Motion is computed per frame from the clock, not from SwiftUI animations, which the panel's root suppresses.
 struct TitleCapsule: View {
     let text: String
     let maximumWidth: CGFloat
+    var verticalPadding: CGFloat = 2
 
     private static let horizontalPadding: CGFloat = 6
     private static let font = NSFont.preferredFont(forTextStyle: .caption2)
@@ -43,7 +44,7 @@ struct TitleCapsule: View {
             }
         }
         .padding(.horizontal, Self.horizontalPadding)
-        .padding(.vertical, 2)
+        .padding(.vertical, verticalPadding)
         .background(.regularMaterial, in: Capsule())
     }
 }

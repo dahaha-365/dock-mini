@@ -4,6 +4,11 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Keep the resize zone to the free band around thin panels' items so it no longer overlaps icons.
+- Show hover titles below the icon inside the panel, without taking layout space or hit area.
+- Re-render icons live while resizing the Dock panel.
+- Center the close badge exactly on the icon's top-left corner.
+- Count only real windows (not helper or status windows) when restoring saved entries, auto-binding single-window apps, and listing choices with foreground windows first.
 - Give pinned icons priority over the resize zone so thin panels keep full icon hit areas.
 - Animate the Dock panel's snap to a new edge after it is moved.
 - Show hover titles in a floating label outside the panel, beside the icon's center line, so they no longer overlap icons or take layout space.

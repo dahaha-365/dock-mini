@@ -158,24 +158,24 @@ final class DockConfigurationTests: XCTestCase {
     }
 
     func testResizeCursorHitZonesMatchPanelEdgesAndCorners() {
-        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 30, y: 2), size: CGSize(width: 68, height: 360), edge: .left, revealStrip: 4), .top)
-        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 64, y: 180), size: CGSize(width: 68, height: 360), edge: .left, revealStrip: 4), .right)
-        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 65, y: 5), size: CGSize(width: 68, height: 360), edge: .left, revealStrip: 4), .topRight)
-        XCTAssertNil(DockResizeCursorResolver.handle(at: CGPoint(x: 20, y: 180), size: CGSize(width: 68, height: 360), edge: .left, revealStrip: 4))
-        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 4, y: 180), size: CGSize(width: 68, height: 360), edge: .right, revealStrip: 4), .left)
-        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 5, y: 5), size: CGSize(width: 68, height: 360), edge: .right, revealStrip: 4), .topLeft)
-        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 180, y: 5), size: CGSize(width: 360, height: 68), edge: .bottom, revealStrip: 4), .top)
-        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 3, y: 30), size: CGSize(width: 360, height: 68), edge: .bottom, revealStrip: 4), .left)
-        XCTAssertNil(DockResizeCursorResolver.handle(at: CGPoint(x: 180, y: 30), size: CGSize(width: 360, height: 68), edge: .bottom, revealStrip: 4))
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 30, y: 2), size: CGSize(width: 68, height: 360), edge: .left, inset: 24), .top)
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 64, y: 180), size: CGSize(width: 68, height: 360), edge: .left, inset: 24), .right)
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 65, y: 5), size: CGSize(width: 68, height: 360), edge: .left, inset: 24), .topRight)
+        XCTAssertNil(DockResizeCursorResolver.handle(at: CGPoint(x: 20, y: 180), size: CGSize(width: 68, height: 360), edge: .left, inset: 24))
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 4, y: 180), size: CGSize(width: 68, height: 360), edge: .right, inset: 24), .left)
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 5, y: 5), size: CGSize(width: 68, height: 360), edge: .right, inset: 24), .topLeft)
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 180, y: 5), size: CGSize(width: 360, height: 68), edge: .bottom, inset: 24), .top)
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 3, y: 30), size: CGSize(width: 360, height: 68), edge: .bottom, inset: 24), .left)
+        XCTAssertNil(DockResizeCursorResolver.handle(at: CGPoint(x: 180, y: 30), size: CGSize(width: 360, height: 68), edge: .bottom, inset: 24))
     }
 
     func testLeftDockResizeZonesAreWideAndAvoidItemInterior() {
         let size = CGSize(width: 68, height: 360)
 
-        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 50, y: 180), size: size, edge: .left, revealStrip: 4), .right)
-        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 10, y: 4), size: size, edge: .left, revealStrip: 4), .top)
-        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 50, y: 12), size: size, edge: .left, revealStrip: 4), .topRight)
-        XCTAssertNil(DockResizeCursorResolver.handle(at: CGPoint(x: 30, y: 180), size: size, edge: .left, revealStrip: 4))
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 50, y: 180), size: size, edge: .left, inset: 24), .right)
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 10, y: 4), size: size, edge: .left, inset: 24), .top)
+        XCTAssertEqual(DockResizeCursorResolver.handle(at: CGPoint(x: 50, y: 12), size: size, edge: .left, inset: 24), .topRight)
+        XCTAssertNil(DockResizeCursorResolver.handle(at: CGPoint(x: 30, y: 180), size: size, edge: .left, inset: 24))
     }
 
     func testAllSupportedLanguagesHaveCompleteCoreTranslationTable() {

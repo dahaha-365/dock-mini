@@ -225,7 +225,7 @@ private final class DockPanelHostingView: NSHostingView<DockPanelContent> {
 
     private func updateResizeViewConfiguration() {
         resizeView.edge = panelConfiguration.edge
-        resizeView.revealStrip = panelConfiguration.revealStrip
+        resizeView.inset = DockItemLayout.resizeInset(for: panelConfiguration)
         resizeView.window?.invalidateCursorRects(for: resizeView)
     }
 }
@@ -380,6 +380,17 @@ private struct DockPanelContent: View {
                         itemActionOverlay(for: window, iconSide: adaptiveIconSize)
                     }
                 }
+                .overlay(alignment: .top) {
+                    if hoveredWindowID == window.id, configuration.showsWindowTitles, window.availability == .available {
+                        TitleCapsule(
+                            text: window.title ?? window.displayLabel,
+                            maximumWidth: DockItemLayout.titleMaximumWidth(for: configuration),
+                            verticalPadding: 0
+                        )
+                        .padding(.top, DockItemLayout.badgeInset + adaptiveIconSize)
+                        .allowsHitTesting(false)
+                    }
+                }
                 .contextMenu {
                     Button(t(.removeFromDock)) { onRemoveWindow(window) }
                 }
@@ -473,7 +484,7 @@ private struct DockPanelContent: View {
         }
         .buttonStyle(.plain)
         .frame(width: 16, height: 16)
-        .offset(x: max(0, iconLeft - 8), y: 0)
+        .offset(x: iconLeft - 8, y: 0)
         .help(t(.removeFromDock))
         .accessibilityLabel(t(.removeFromDock))
     }
@@ -566,7 +577,7 @@ private struct DockItemFramePreferenceKey: PreferenceKey {
 
 private final class DockPanelResizeView: NSView {
     var edge: DockEdge = .left
-    var revealStrip: Double = 4
+    var inset: CGFloat = 1
     var onResize: ((DockResizeHandle, CGSize) -> Void)?
     private var activeHandle: DockResizeHandle?
     private var lastResizeMouseLocation: NSPoint?
@@ -589,7 +600,7 @@ private final class DockPanelResizeView: NSView {
 
     override func resetCursorRects() {
         super.resetCursorRects()
-        for region in DockResizeCursorResolver.cursorRegions(size: bounds.size, edge: edge, revealStrip: revealStrip) {
+        for region in DockResizeCursorResolver.cursorRegions(size: bounds.size, edge: edge, inset: inset) {
             addCursorRect(
                 region.rect,
                 cursor: DockResizeCursorResolver.nativeCursor(
@@ -679,7 +690,7 @@ private final class DockPanelResizeView: NSView {
 
     private func handle(at point: NSPoint) -> DockResizeHandle? {
         let topLeftPoint = CGPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y)
-        return DockResizeCursorResolver.handle(at: topLeftPoint, size: bounds.size, edge: edge, revealStrip: revealStrip)
+        return DockResizeCursorResolver.handle(at: topLeftPoint, size: bounds.size, edge: edge, inset: inset)
     }
 }
 
@@ -795,7 +806,7 @@ private struct DockPanelMoveView: NSViewRepresentable {
                 at: point,
                 size: bounds.size,
                 edge: configuration.edge,
-                revealStrip: configuration.revealStrip
+                inset: DockItemLayout.resizeInset(for: configuration)
             ) == nil
         }
     }
