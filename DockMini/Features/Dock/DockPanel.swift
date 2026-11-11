@@ -40,7 +40,8 @@ final class DockPanel: NSPanel {
             onMovePanel: { _ in },
             onMoveDragStarted: {},
             onResizePanel: { _, _ in },
-            onItemFramesChange: { _ in }
+            onItemFramesChange: { _ in },
+            onItemHitRegionsChange: { _ in }
         ))
         super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
@@ -110,13 +111,8 @@ final class DockPanel: NSPanel {
             onMovePanel: onMovePanel,
             onMoveDragStarted: onMoveDragStarted,
             onResizePanel: onResizePanel,
-            onItemFramesChange: { [weak self] frames in
-                guard let self else { return }
-                self.itemFrames = frames
-                self.hostingView.itemHitFrames = frames.values.map {
-                    DockItemLayout.hitFrame(forItemFrame: $0, configuration: self.hostingView.panelConfiguration)
-                }
-            }
+            onItemFramesChange: { [weak self] frames in self?.itemFrames = frames },
+            onItemHitRegionsChange: { [weak self] regions in self?.hostingView.itemHitFrames = regions }
         )
     }
 
@@ -263,6 +259,9 @@ private struct DockPanelContent: View {
     let onMoveDragStarted: () -> Void
     let onResizePanel: (DockResizeHandle, CGSize) -> Void
     let onItemFramesChange: ([UUID: CGRect]) -> Void
+    /// Pointer-hit regions of the items. The hovered item claims its whole cell so its hover actions stay clickable;
+    /// the others claim only a tight square around the icon, leaving the rest of the panel draggable.
+    let onItemHitRegionsChange: ([CGRect]) -> Void
     @State private var draggedWindowID: UUID?
     @State private var dragStartIndex: Int?
     @State private var dragTranslation = CGSize.zero
@@ -319,7 +318,9 @@ private struct DockPanelContent: View {
         .onPreferenceChange(DockItemFramePreferenceKey.self) {
             itemFrames = $0
             onItemFramesChange($0)
+            reportHitRegions()
         }
+        .onChange(of: hoveredWindowID) { _ in reportHitRegions() }
         .onHover { isInside in
             if isInside {
                 onPointerEntered()
@@ -345,6 +346,16 @@ private struct DockPanelContent: View {
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    private func reportHitRegions() {
+        let regions = pinnedWindows.compactMap { window -> CGRect? in
+            guard let frame = itemFrames[window.id] else { return nil }
+            return window.id == hoveredWindowID
+                ? frame
+                : DockItemLayout.hitFrame(forItemFrame: frame, configuration: configuration)
+        }
+        onItemHitRegionsChange(regions)
     }
 
     @ViewBuilder

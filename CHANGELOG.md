@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Narrow the resize zone to a 6 pt band on the panel's outer edges and shrink each icon's hit area to a tight square, leaving the blank panel area draggable. A hovered item claims its whole cell so its hover actions stay clickable.
 - Restore the selection highlight on menu-bar pinned rows by keeping their custom-view items enabled, which lets the menu report highlights, and show the remove button while highlighted.
 - Close the menu before the choose-window dialog opens and activate Dock Mini so the dialog is not hidden behind the menu.
 - Restyle menu-bar pinned rows as native menu items: 22 pt rows, system selection colors, secondary status text, and an SF Symbol remove button shown only while highlighted.

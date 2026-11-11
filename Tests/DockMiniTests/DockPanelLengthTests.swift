@@ -71,8 +71,8 @@ final class TitleMarqueeTests: XCTestCase {
         let thick = DockConfiguration(edge: .left, dockLength: 360, thickness: 68, iconSize: 42)
         let thin = DockConfiguration(edge: .left, dockLength: 360, thickness: 48, iconSize: 42)
 
-        XCTAssertEqual(DockItemLayout.resizeInset(for: thick), (68 - (42 + 16)) / 2, accuracy: 0.01)
-        XCTAssertEqual(DockItemLayout.resizeInset(for: thin), 2, accuracy: 0.01)
+        XCTAssertEqual(DockItemLayout.resizeInset(for: thick), DockItemLayout.resizeBandDepth, accuracy: 0.01)
+        XCTAssertEqual(DockItemLayout.resizeInset(for: thin), DockItemLayout.resizeBandDepth, accuracy: 0.01)
     }
 
     func testVerticalDockReservesTitleBandBelowLastItem() {
@@ -81,5 +81,17 @@ final class TitleMarqueeTests: XCTestCase {
 
         XCTAssertEqual(DockItemLayout.requiredLength(itemCount: 0, for: vertical), 20 + DockItemLayout.titleBandHeight)
         XCTAssertEqual(DockItemLayout.requiredLength(itemCount: 0, for: bottom), 20)
+    }
+
+    func testItemHitRegionIsATightSquareCenteredOnTheIcon() {
+        let configuration = DockConfiguration(edge: .bottom, dockLength: 360, thickness: 68, iconSize: 42)
+        let cell = CGRect(x: 100, y: 10, width: 84, height: 58)
+
+        let hit = DockItemLayout.hitFrame(forItemFrame: cell, configuration: configuration)
+
+        XCTAssertEqual(hit.width, hit.height, accuracy: 0.01)
+        XCTAssertEqual(hit.width, 42 + 2 * DockItemLayout.hitPadding, accuracy: 0.01)
+        XCTAssertEqual(hit.midX, cell.midX, accuracy: 0.01)
+        XCTAssertEqual(hit.midY, cell.midY, accuracy: 0.01)
     }
 }
