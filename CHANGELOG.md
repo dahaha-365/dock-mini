@@ -4,6 +4,8 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Restore the selection highlight on menu-bar pinned rows by keeping their custom-view items enabled, which lets the menu report highlights, and show the remove button while highlighted.
+- Close the menu before the choose-window dialog opens and activate Dock Mini so the dialog is not hidden behind the menu.
 - Restyle menu-bar pinned rows as native menu items: 22 pt rows, system selection colors, secondary status text, and an SF Symbol remove button shown only while highlighted.
 - Reserve the title capsule's height below the last item on vertical Dock panels so the content is visually balanced.
 - Check pinned windows every two seconds and remove items whose app has quit or whose window has been gone for two consecutive checks, animating them out of the panel.

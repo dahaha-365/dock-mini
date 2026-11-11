@@ -774,6 +774,7 @@ final class AppEnvironment: ObservableObject {
         icon: NSImage?
     ) -> WindowCandidate? {
         guard !candidates.isEmpty else { return nil }
+        NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         if let icon {
             alert.icon = icon

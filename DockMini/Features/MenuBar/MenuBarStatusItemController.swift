@@ -5,7 +5,12 @@ import SwiftUI
 final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
     private let environment: AppEnvironment
     private let statusItem: NSStatusItem
-    private let menu = NSMenu()
+    private let menu: NSMenu = {
+        let menu = NSMenu()
+        // Items with custom views have no action, so auto-enabling would disable them and block highlighting.
+        menu.autoenablesItems = false
+        return menu
+    }()
     private var refreshTask: Task<Void, Never>?
     private weak var highlightedPinnedRow: PinnedWindowMenuRow?
 
@@ -97,6 +102,7 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
                 self?.scheduleRefresh()
             }
         )
+        item.isEnabled = true
         return item
     }
 
@@ -118,7 +124,11 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
 
     private func activate(_ window: PinnedWindow) {
         if window.availability == .needsReattachment {
-            environment.beginReattachment(id: window.id)
+            // Close the menu before the modal chooser opens; otherwise the dialog is shown behind the menu.
+            menu.cancelTracking()
+            DispatchQueue.main.async { [weak self] in
+                self?.environment.beginReattachment(id: window.id)
+            }
         } else {
             environment.activate(window)
         }
