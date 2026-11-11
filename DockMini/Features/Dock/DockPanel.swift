@@ -277,7 +277,9 @@ private struct DockPanelContent: View {
     var body: some View {
         GeometryReader { proxy in
             let isBottomEdge = configuration.edge == .bottom
-            ScrollView(isBottomEdge ? Axis.Set.horizontal : Axis.Set.vertical, showsIndicators: true) {
+            // Scrolling uses the full panel width; the padding is only along the length axis so badges
+            // at the item edges are never clipped by the scroll viewport. Scrollbars are hidden to keep thin panels usable.
+            ScrollView(isBottomEdge ? Axis.Set.horizontal : Axis.Set.vertical, showsIndicators: false) {
                 Group {
                     if isBottomEdge {
                         HStack(spacing: configuration.itemSpacing) { content }
@@ -285,6 +287,7 @@ private struct DockPanelContent: View {
                         VStack(spacing: configuration.itemSpacing) { content }
                     }
                 }
+                .padding(isBottomEdge ? .horizontal : .vertical, DockItemLayout.edgePadding)
                 // Both minimums are needed: a ScrollView places smaller content at its top-leading corner on the cross axis.
                 .frame(
                     minWidth: proxy.size.width,
@@ -299,7 +302,6 @@ private struct DockPanelContent: View {
             maxHeight: .infinity,
             alignment: .center
         )
-        .padding(10)
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .background {
             ZStack {
@@ -381,11 +383,12 @@ private struct DockPanelContent: View {
                     }
                 }
                 .overlay(alignment: .top) {
-                    if hoveredWindowID == window.id, configuration.showsWindowTitles, window.availability == .available {
+                    if configuration.showsWindowTitles {
                         TitleCapsule(
                             text: window.title ?? window.displayLabel,
                             maximumWidth: DockItemLayout.titleMaximumWidth(for: configuration),
-                            verticalPadding: 0
+                            verticalPadding: 0,
+                            scrolls: hoveredWindowID == window.id
                         )
                         .padding(.top, DockItemLayout.badgeInset + adaptiveIconSize)
                         .allowsHitTesting(false)
@@ -484,7 +487,7 @@ private struct DockPanelContent: View {
         }
         .buttonStyle(.plain)
         .frame(width: 16, height: 16)
-        .offset(x: iconLeft - 8, y: 0)
+        .offset(x: iconLeft, y: DockItemLayout.badgeInset)
         .help(t(.removeFromDock))
         .accessibilityLabel(t(.removeFromDock))
     }

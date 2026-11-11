@@ -54,4 +54,17 @@ final class WindowReattachmentResolverTests: XCTestCase {
 
         XCTAssertTrue(WindowReattachmentResolver.candidates(for: saved, among: [other]).isEmpty)
     }
+
+    func testAccessibilityFrameSelectsTheDraggedWindowOverAnOverlay() {
+        let main = WindowCandidate(windowID: 10, processIdentifier: 7, bundleIdentifier: "com.google.Chrome", title: nil, ownerName: "Chrome", bounds: CGRect(x: 100, y: 100, width: 900, height: 700), isOnScreen: true)
+        let overlay = WindowCandidate(windowID: 11, processIdentifier: 7, bundleIdentifier: "com.google.Chrome", title: nil, ownerName: "Chrome", bounds: CGRect(x: 100, y: 100, width: 900, height: 60), isOnScreen: true)
+
+        let match = WindowCandidateResolver.candidate(
+            matchingAccessibilityBounds: main.bounds,
+            at: CGPoint(x: 300, y: 120),
+            among: [overlay, main]
+        )
+
+        XCTAssertEqual(match?.windowID, 10)
+    }
 }

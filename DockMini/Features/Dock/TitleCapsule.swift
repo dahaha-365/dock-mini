@@ -7,6 +7,8 @@ struct TitleCapsule: View {
     let text: String
     let maximumWidth: CGFloat
     var verticalPadding: CGFloat = 2
+    /// Marquee scrolling for overflowing text; when false the title stays static and truncated.
+    var scrolls: Bool = false
 
     private static let horizontalPadding: CGFloat = 6
     private static let font = NSFont.preferredFont(forTextStyle: .caption2)
@@ -25,7 +27,7 @@ struct TitleCapsule: View {
     var body: some View {
         let contentWidth = max(1, maximumWidth - 2 * Self.horizontalPadding)
         Group {
-            if textWidth > contentWidth {
+            if scrolls, textWidth > contentWidth {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
                     HStack(spacing: TitleMarquee.gap) {
                         label
@@ -39,8 +41,11 @@ struct TitleCapsule: View {
                     .clipped()
                 }
             } else {
-                label
-                    .frame(width: textWidth, alignment: .leading)
+                Text(text)
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(width: min(textWidth, contentWidth), alignment: .leading)
             }
         }
         .padding(.horizontal, Self.horizontalPadding)

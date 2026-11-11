@@ -4,6 +4,10 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Choose the dragged window by its Accessibility frame when overlay windows (common in Chrome) sit above it, so those windows can be pinned.
+- Keep the scroll viewport at full panel width so close badges are never clipped on thin vertical panels; hide scrollbars.
+- Move the close badge's center 50% of its size down and right from the icon's top-left corner.
+- Show window titles under icons at all times, scrolling them as a marquee while the item is hovered.
 - Keep the resize zone to the free band around thin panels' items so it no longer overlaps icons.
 - Show hover titles below the icon inside the panel, without taking layout space or hit area.
 - Re-render icons live while resizing the Dock panel.

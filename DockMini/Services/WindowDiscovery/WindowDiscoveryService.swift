@@ -70,7 +70,10 @@ final class WindowDiscoveryService: WindowDiscovering {
         let processCandidates = candidatesForHitTest.filter {
             $0.processIdentifier == accessibilityHit.processIdentifier
         }
-        guard let candidate = WindowCandidateResolver.topmostCandidate(
+        let accessibilityCandidate = accessibilityHit.window
+            .flatMap { accessibilityBounds(of: $0) }
+            .flatMap { WindowCandidateResolver.candidate(matchingAccessibilityBounds: $0, at: point, among: processCandidates) }
+        guard let candidate = accessibilityCandidate ?? WindowCandidateResolver.topmostCandidate(
             at: point,
             candidates: processCandidates,
             excludingProcessID: excludingProcessID
