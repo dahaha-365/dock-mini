@@ -4,6 +4,8 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Measure the preview header and size the panel to the window's exact proportions, so the image fills the panel with no black or empty area in live or snapshot mode.
+- Find the dragged window from the front-to-back window list and match it against its app's Accessibility standard windows, so web-content helper processes (Chrome) no longer block pinning.
 - Show the Dock Mini icon on toast notices so their source is clear.
 - List restorable windows the way Mission Control does: Accessibility standard windows matched to their window IDs, foreground windows first.
 - Size the preview panel to each pinned window's last known aspect ratio while its next image loads.

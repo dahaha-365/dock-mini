@@ -74,19 +74,7 @@ final class WindowDiscoveryService: WindowDiscovering {
 
         var result: [WindowCandidate] = []
         for processIdentifier in Set(realWindows.map(\.processIdentifier)) {
-            var windowsReference: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(
-                AXUIElementCreateApplication(pid_t(processIdentifier)),
-                kAXWindowsAttribute as CFString,
-                &windowsReference
-            ) == .success, let windows = windowsReference as? [AXUIElement] else { continue }
-            let standardFrames = windows.compactMap { window -> CGRect? in
-                var subroleReference: CFTypeRef?
-                guard AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subroleReference) == .success,
-                      (subroleReference as? String) == (kAXStandardWindowSubrole as String)
-                else { return nil }
-                return accessibilityBounds(of: window)
-            }
+            let standardFrames = standardWindowFrames(processIdentifier: processIdentifier)
             result += WindowReattachmentResolver.standardWindowCandidates(
                 matching: standardFrames,
                 among: realWindows.filter { $0.processIdentifier == processIdentifier }
@@ -96,36 +84,38 @@ final class WindowDiscoveryService: WindowDiscovering {
     }
 
     func candidate(at point: CGPoint, excludingProcessID: Int32) -> WindowCandidate? {
-        guard let rows = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else { return nil }
-
-        let candidatesForHitTest = rows.compactMap(makeHitTestCandidate(from:))
-        guard let accessibilityHit = accessibilityHit(at: point),
-              accessibilityHit.processIdentifier != excludingProcessID
+        guard AXIsProcessTrusted(),
+              let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
-        let processCandidates = candidatesForHitTest.filter {
-            $0.processIdentifier == accessibilityHit.processIdentifier
+        // Front-to-back. The first window whose frame is one of its app's standard windows is the dragged window:
+        // overlays (common in Chrome) are skipped, and helper processes that host web content are irrelevant.
+        let hitCandidates = rows.compactMap(makeHitTestCandidate(from:)).filter {
+            $0.processIdentifier != excludingProcessID &&
+                !$0.bundleIdentifier.isEmpty &&
+                $0.bounds.contains(point)
         }
-        let accessibilityCandidate = accessibilityHit.window
-            .flatMap { accessibilityBounds(of: $0) }
-            .flatMap { WindowCandidateResolver.candidate(matchingAccessibilityBounds: $0, at: point, among: processCandidates) }
-        guard let candidate = accessibilityCandidate ?? WindowCandidateResolver.topmostCandidate(
-            at: point,
-            candidates: processCandidates,
-            excludingProcessID: excludingProcessID
-        ) else { return nil }
+        return hitCandidates.first { candidate in
+            standardWindowFrames(processIdentifier: candidate.processIdentifier).contains {
+                WindowCandidateResolver.boundsMatch($0, candidate.bounds)
+            }
+        }
+    }
 
-        return accessibilityValidated(
-            candidate,
-            hitWindow: accessibilityHit.window,
-            processIdentifier: accessibilityHit.processIdentifier,
-            at: point,
-            candidates: processCandidates
-        )
-            ? candidate
-            : nil
+    /// Frames of an app's Accessibility standard windows, which are the windows Mission Control lists.
+    private func standardWindowFrames(processIdentifier: Int32) -> [CGRect] {
+        var windowsReference: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            AXUIElementCreateApplication(pid_t(processIdentifier)),
+            kAXWindowsAttribute as CFString,
+            &windowsReference
+        ) == .success, let windows = windowsReference as? [AXUIElement] else { return [] }
+        return windows.compactMap { window -> CGRect? in
+            var subroleReference: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subroleReference) == .success,
+                  (subroleReference as? String) == (kAXStandardWindowSubrole as String)
+            else { return nil }
+            return accessibilityBounds(of: window)
+        }
     }
 
     func isCurrent(_ candidate: WindowCandidate) -> Bool {
@@ -295,120 +285,6 @@ final class WindowDiscoveryService: WindowDiscovering {
             ) {
                 return candidate
             }
-        }
-        return nil
-    }
-
-    private func accessibilityValidated(
-        _ candidate: WindowCandidate,
-        hitWindow: AXUIElement?,
-        processIdentifier: Int32,
-        at point: CGPoint,
-        candidates: [WindowCandidate]
-    ) -> Bool {
-        guard let hitWindow else {
-            return WindowCandidateResolver.singleWindowAtPointMatches(
-                candidate,
-                processIdentifier: processIdentifier,
-                point: point,
-                among: candidates
-            )
-        }
-        var positionReference: CFTypeRef?
-        var sizeReference: CFTypeRef?
-        var titleReference: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(hitWindow, kAXPositionAttribute as CFString, &positionReference) == .success,
-              AXUIElementCopyAttributeValue(hitWindow, kAXSizeAttribute as CFString, &sizeReference) == .success,
-              let positionReference,
-              let sizeReference
-        else { return false }
-        _ = AXUIElementCopyAttributeValue(hitWindow, kAXTitleAttribute as CFString, &titleReference)
-        guard let positionValue = accessibilityValue(from: positionReference),
-              let sizeValue = accessibilityValue(from: sizeReference)
-        else { return false }
-
-        var position = CGPoint.zero
-        var size = CGSize.zero
-        guard AXValueGetValue(positionValue, .cgPoint, &position),
-              AXValueGetValue(sizeValue, .cgSize, &size)
-        else { return false }
-
-        let accessibilityBounds = CGRect(origin: position, size: size)
-        let accessibilityTitle = titleReference as? String
-        return WindowCandidateResolver.accessibilityHitMatches(
-            candidate,
-            processIdentifier: processIdentifier,
-            point: point,
-            accessibilityBounds: accessibilityBounds,
-            title: accessibilityTitle,
-            among: candidates
-        )
-    }
-
-    private func accessibilityHit(at point: CGPoint) -> (window: AXUIElement?, processIdentifier: Int32)? {
-        let system = AXUIElementCreateSystemWide()
-        var hitElement: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(
-            system,
-            Float(point.x),
-            Float(point.y),
-            &hitElement
-        ) == .success,
-        let hitElement
-        else { return nil }
-
-        var processID: pid_t = 0
-        guard AXUIElementGetPid(hitElement, &processID) == .success,
-              processID > 0
-        else { return nil }
-        let window = containingWindow(for: hitElement, expectedProcessID: Int32(processID))
-        return (window, Int32(processID))
-    }
-
-    private func containingWindow(for hitElement: AXUIElement, expectedProcessID: Int32) -> AXUIElement? {
-        var currentElement = hitElement
-        for _ in 0..<16 {
-            var processID: pid_t = 0
-            guard AXUIElementGetPid(currentElement, &processID) == .success,
-                  processID == pid_t(expectedProcessID)
-            else { return nil }
-
-            var windowReference: CFTypeRef?
-            if AXUIElementCopyAttributeValue(
-                currentElement,
-                kAXWindowAttribute as CFString,
-                &windowReference
-            ) == .success,
-            let windowReference,
-            let window = accessibilityElement(from: windowReference) {
-                var windowProcessID: pid_t = 0
-                if AXUIElementGetPid(window, &windowProcessID) == .success,
-                   windowProcessID == pid_t(expectedProcessID) {
-                    return window
-                }
-            }
-
-            var roleReference: CFTypeRef?
-            if AXUIElementCopyAttributeValue(
-                currentElement,
-                kAXRoleAttribute as CFString,
-                &roleReference
-            ) == .success,
-            let role = roleReference as? String,
-            role == (kAXWindowRole as String) {
-                return currentElement
-            }
-
-            var parentReference: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(
-                currentElement,
-                kAXParentAttribute as CFString,
-                &parentReference
-            ) == .success,
-            let parentReference,
-            let parent = accessibilityElement(from: parentReference)
-            else { return nil }
-            currentElement = parent
         }
         return nil
     }

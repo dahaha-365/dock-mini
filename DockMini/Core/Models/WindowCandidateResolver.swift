@@ -18,19 +18,6 @@ enum WindowCandidateResolver {
         return hitCandidate
     }
 
-    /// Chooses the candidate whose on-screen bounds equal the Accessibility window frame at `point`.
-    /// Overlay or helper windows (common in Chrome) can be topmost at the point without being the dragged window.
-    static func candidate(
-        matchingAccessibilityBounds accessibilityBounds: CGRect,
-        at point: CGPoint,
-        among candidates: [WindowCandidate]
-    ) -> WindowCandidate? {
-        let matches = candidates.filter {
-            $0.bounds.contains(point) && boundsMatch($0.bounds, accessibilityBounds)
-        }
-        return matches.count == 1 ? matches[0] : nil
-    }
-
     static func isCurrent(_ candidate: WindowCandidate, among candidates: [WindowCandidate]) -> Bool {
         matchingRuntimeIdentity(of: candidate, among: candidates) != nil
     }

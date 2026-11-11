@@ -47,25 +47,32 @@ final class WindowPreviewAnchorTests: XCTestCase {
         XCTAssertEqual(frame.midX, dockFrame.midX, accuracy: 0.5)
     }
 
-    func testAutomaticHeightMatchesImageAndContentChrome() {
-        let chrome = WindowPreviewGeometry.contentChromeHeight(hasAppName: true, hasWindowTitle: true)
-        let frame = WindowPreviewGeometry.frame(
-            dockFrame: dockFrame,
-            visibleFrame: visibleFrame,
-            edge: .bottom,
+    func testAutomaticLayoutKeepsTheWindowProportionsWithNoLeftoverArea() {
+        let layout = WindowPreviewGeometry.layout(
             preferredWidth: 360,
-            imageAspectRatio: 16.0 / 9.0,
-            chromeHeight: chrome
+            imageAspectRatio: 0.5,
+            chromeHeight: 40,
+            availableWidth: 1000,
+            availableHeight: 900,
+            preferredHeight: nil
         )
 
-        XCTAssertEqual(frame.height, (360 - 16) * 9 / 16 + chrome, accuracy: 0.01)
+        XCTAssertEqual(layout.imageSize.width / layout.imageSize.height, 0.5, accuracy: 0.001)
+        XCTAssertEqual(layout.panelHeight, layout.imageSize.height + 40, accuracy: 0.001)
+        XCTAssertEqual(layout.panelWidth, layout.imageSize.width + 2 * WindowPreviewGeometry.contentPadding, accuracy: 0.001)
     }
 
-    func testChromeShrinksWithoutWindowTitleOrAppName() {
-        XCTAssertLessThan(
-            WindowPreviewGeometry.contentChromeHeight(hasAppName: true, hasWindowTitle: false),
-            WindowPreviewGeometry.contentChromeHeight(hasAppName: true, hasWindowTitle: true)
+    func testAutomaticLayoutFitsTallWindowsInsideTheScreen() {
+        let layout = WindowPreviewGeometry.layout(
+            preferredWidth: 360,
+            imageAspectRatio: 0.2,
+            chromeHeight: 40,
+            availableWidth: 1000,
+            availableHeight: 500,
+            preferredHeight: nil
         )
-        XCTAssertEqual(WindowPreviewGeometry.contentChromeHeight(hasAppName: false, hasWindowTitle: false), 16)
+
+        XCTAssertLessThanOrEqual(layout.panelHeight, 500)
+        XCTAssertEqual(layout.imageSize.width / layout.imageSize.height, 0.25, accuracy: 0.001)
     }
 }

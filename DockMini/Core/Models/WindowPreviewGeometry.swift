@@ -1,27 +1,62 @@
+import CoreGraphics
 import Foundation
 
 enum WindowPreviewGeometry {
     static let minimumAspectRatio = 0.25
     static let maximumAspectRatio = 4.0
-    /// Matches the preview content: 8 pt padding on each side.
+    /// Matches the preview content's padding on each side.
     static let contentPadding = 8.0
-    /// Header line heights, matching the caption and caption2 text styles plus their spacing.
-    static let appNameLineHeight = 16.0
-    static let windowTitleLineHeight = 16.0
+    /// Gap between the header and the image.
     static let headerSpacing = 8.0
     static let panelHeaderHeight = 56.0
     static let screenMargin = 12.0
+
+    struct Layout: Equatable {
+        let panelWidth: Double
+        let imageSize: CGSize
+        let panelHeight: Double
+    }
 
     static func normalizedAspectRatio(_ imageAspectRatio: Double) -> Double {
         min(max(imageAspectRatio.isFinite ? imageAspectRatio : 1, minimumAspectRatio), maximumAspectRatio)
     }
 
-    /// Height taken by everything except the image: padding plus the header, when present.
-    static func contentChromeHeight(hasAppName: Bool, hasWindowTitle: Bool) -> Double {
-        let headerHeight = hasAppName
-            ? appNameLineHeight + (hasWindowTitle ? windowTitleLineHeight : 0) + headerSpacing
-            : 0
-        return 2 * contentPadding + headerHeight
+    /// Image area and panel size for a measured header height. The image keeps its exact proportions and
+    /// the panel is sized to it, so the image fills the panel with no leftover area.
+    static func layout(
+        preferredWidth: Double,
+        imageAspectRatio: Double,
+        chromeHeight: Double,
+        availableWidth: Double,
+        availableHeight: Double,
+        preferredHeight: Double?
+    ) -> Layout {
+        let aspectRatio = normalizedAspectRatio(imageAspectRatio)
+        let horizontalChrome = 2 * contentPadding
+        let width = min(max(1, preferredWidth), availableWidth)
+        let imageWidth = max(1, width - horizontalChrome)
+
+        if let preferredHeight {
+            let height = min(max(preferredHeight, chromeHeight + 1), availableHeight)
+            let imageArea = fit(aspectRatio, width: imageWidth, height: max(1, height - chromeHeight))
+            return Layout(panelWidth: width, imageSize: imageArea, panelHeight: height)
+        }
+
+        let maxImageHeight = max(1, availableHeight - chromeHeight)
+        let imageArea = fit(aspectRatio, width: imageWidth, height: maxImageHeight)
+        return Layout(
+            panelWidth: imageArea.width + horizontalChrome,
+            imageSize: imageArea,
+            panelHeight: imageArea.height + chromeHeight
+        )
+    }
+
+    /// Largest size with the given aspect ratio that fits inside width x height.
+    static func fit(_ aspectRatio: Double, width: Double, height: Double) -> CGSize {
+        if width / aspectRatio <= height {
+            return CGSize(width: width, height: width / aspectRatio)
+        }
+        return CGSize(width: height * aspectRatio, height: height)
     }
 
     static func frame(

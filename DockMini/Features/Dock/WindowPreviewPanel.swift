@@ -6,20 +6,7 @@ final class WindowPreviewPanel: NSPanel {
     private let hostingView: NSHostingView<WindowPreviewContent>
 
     init() {
-        hostingView = NSHostingView(rootView: WindowPreviewContent(
-            image: nil,
-            message: DockStrings.text(.loadingPreview, language: .englishUS),
-            showsSettingsButton: false,
-            imageAspectRatio: 16.0 / 9.0,
-            appName: nil,
-            windowTitle: nil,
-            showsWindowTitle: true,
-            language: .englishUS,
-            onPointerEntered: {},
-            onPointerExited: {},
-            onActivateWindow: {},
-            onOpenScreenRecordingSettings: {}
-        ))
+        hostingView = NSHostingView(rootView: WindowPreviewContent.placeholder())
         super.init(
             contentRect: CGRect(x: 0, y: 0, width: 340, height: 220),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -49,7 +36,6 @@ final class WindowPreviewPanel: NSPanel {
         appName: String?,
         windowTitle: String?,
         showsWindowTitle: Bool,
-        contentChromeHeight: Double,
         language: DockLanguage,
         dockFrame: CGRect,
         anchorFrame: CGRect?,
@@ -60,33 +46,52 @@ final class WindowPreviewPanel: NSPanel {
         onActivateWindow: @escaping () -> Void,
         onOpenScreenRecordingSettings: @escaping () -> Void
     ) {
-        hostingView.rootView = WindowPreviewContent(
-            image: image,
-            message: message,
-            showsSettingsButton: showsSettingsButton,
-            imageAspectRatio: WindowPreviewGeometry.normalizedAspectRatio(imageAspectRatio),
-            appName: appName,
-            windowTitle: windowTitle,
-            showsWindowTitle: showsWindowTitle,
-            language: language,
-            onPointerEntered: { [weak self] in
-                self?.onPointerEntered?()
-            },
-            onPointerExited: { [weak self] in
-                self?.onPointerExited?()
-            },
-            onActivateWindow: onActivateWindow,
-            onOpenScreenRecordingSettings: onOpenScreenRecordingSettings
+        let content = { (panelWidth: Double, imageSize: CGSize) in
+            WindowPreviewContent(
+                image: image,
+                message: message,
+                showsSettingsButton: showsSettingsButton,
+                imageSize: imageSize,
+                panelWidth: panelWidth,
+                appName: appName,
+                windowTitle: windowTitle,
+                showsWindowTitle: showsWindowTitle,
+                language: language,
+                onPointerEntered: onPointerEntered,
+                onPointerExited: onPointerExited,
+                onActivateWindow: onActivateWindow,
+                onOpenScreenRecordingSettings: onOpenScreenRecordingSettings
+            )
+        }
+
+        let margin = WindowPreviewGeometry.screenMargin
+        let availableWidth = max(1, visibleFrame.width - margin * 2)
+        let availableHeight = max(1, visibleFrame.height - margin * 2)
+        let width = min(max(1, previewPanelWidth), availableWidth)
+
+        // Measure the real header and padding instead of estimating them, so the image area can fill the
+        // panel exactly and the panel keeps the window's own proportions.
+        hostingView.rootView = content(width, .zero)
+        let chromeHeight = Double(hostingView.fittingSize.height)
+
+        let layout = WindowPreviewGeometry.layout(
+            preferredWidth: width,
+            imageAspectRatio: imageAspectRatio,
+            chromeHeight: chromeHeight,
+            availableWidth: availableWidth,
+            availableHeight: availableHeight,
+            preferredHeight: previewPanelHeight
         )
+        hostingView.rootView = content(layout.panelWidth, layout.imageSize)
         let rect = WindowPreviewGeometry.frame(
             dockFrame: dockFrame,
             visibleFrame: visibleFrame,
             edge: edge,
-            preferredWidth: previewPanelWidth,
+            preferredWidth: layout.panelWidth,
             imageAspectRatio: imageAspectRatio,
-            preferredHeight: previewPanelHeight,
+            preferredHeight: layout.panelHeight,
             anchorFrame: anchorFrame,
-            chromeHeight: contentChromeHeight
+            chromeHeight: chromeHeight
         )
         setFrame(rect, display: true)
         orderFrontRegardless()
@@ -99,11 +104,12 @@ final class WindowPreviewPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-private struct WindowPreviewContent: View {
+struct WindowPreviewContent: View {
     let image: CGImage?
     let message: String?
     let showsSettingsButton: Bool
-    let imageAspectRatio: Double
+    let imageSize: CGSize
+    let panelWidth: Double
     let appName: String?
     let windowTitle: String?
     let showsWindowTitle: Bool
@@ -113,8 +119,26 @@ private struct WindowPreviewContent: View {
     let onActivateWindow: () -> Void
     let onOpenScreenRecordingSettings: () -> Void
 
+    static func placeholder() -> WindowPreviewContent {
+        WindowPreviewContent(
+            image: nil,
+            message: DockStrings.text(.loadingPreview, language: .englishUS),
+            showsSettingsButton: false,
+            imageSize: CGSize(width: 320, height: 180),
+            panelWidth: 340,
+            appName: nil,
+            windowTitle: nil,
+            showsWindowTitle: true,
+            language: .englishUS,
+            onPointerEntered: {},
+            onPointerExited: {},
+            onActivateWindow: {},
+            onOpenScreenRecordingSettings: {}
+        )
+    }
+
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: WindowPreviewGeometry.headerSpacing) {
             if let appName {
                 VStack(spacing: 2) {
                     Text(appName)
@@ -128,33 +152,33 @@ private struct WindowPreviewContent: View {
                     }
                 }
             }
-            if let image {
-                Image(decorative: image, scale: 1)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(imageAspectRatio, contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.clear)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onActivateWindow)
-            } else {
-                VStack(spacing: 8) {
-                    Image(systemName: "macwindow")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
-                    Text(message ?? DockStrings.text(.previewUnavailable, language: language))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if showsSettingsButton {
-                        Button(DockStrings.text(.screenRecordingSettings, language: language), action: onOpenScreenRecordingSettings)
-                            .buttonStyle(.borderless)
+            Group {
+                if let image {
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: imageSize.width, height: imageSize.height)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onActivateWindow)
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "macwindow")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text(message ?? DockStrings.text(.previewUnavailable, language: language))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if showsSettingsButton {
+                            Button(DockStrings.text(.screenRecordingSettings, language: language), action: onOpenScreenRecordingSettings)
+                                .buttonStyle(.borderless)
+                        }
                     }
+                    .frame(width: imageSize.width, height: imageSize.height)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(8)
+        .padding(WindowPreviewGeometry.contentPadding)
+        .frame(width: panelWidth)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onHover { inside in
