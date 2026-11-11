@@ -262,32 +262,20 @@ final class WindowDiscoveryService: WindowDiscovering {
         return reference as? String
     }
 
+    /// Accessibility positions use the same global top-left space as CoreGraphics window bounds, so they are compared
+    /// directly. Titles are optional: without Screen Recording, CoreGraphics hides other apps' titles.
     private func accessibilityIdentity(
         _ element: AXUIElement,
         processIdentifier: Int32,
         among candidates: [WindowCandidate]
     ) -> WindowCandidate? {
-        guard let bounds = accessibilityBounds(of: element),
-              let title = accessibilityTitle(of: element)
-        else { return nil }
-        for screen in NSScreen.screens {
-            guard let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else { continue }
-            let geometry = DisplayGeometry(
-                identifier: displayID,
-                frame: screen.frame,
-                visibleFrame: screen.visibleFrame,
-                coreGraphicsBounds: CGDisplayBounds(displayID)
-            )
-            if let match = WindowCandidateResolver.uniqueCandidate(
-                processIdentifier: processIdentifier,
-                bounds: geometry.coreGraphicsRect(fromAppKit: bounds),
-                title: title,
-                among: candidates
-            ) {
-                return match
-            }
-        }
-        return nil
+        guard let bounds = accessibilityBounds(of: element) else { return nil }
+        return WindowCandidateResolver.uniqueCandidate(
+            processIdentifier: processIdentifier,
+            bounds: bounds,
+            title: accessibilityTitle(of: element),
+            among: candidates
+        )
     }
 
     private func candidates(forAccessibilityBounds bounds: CGRect, title: String?, processIdentifier: Int32) -> WindowCandidate? {
@@ -296,19 +284,12 @@ final class WindowDiscoveryService: WindowDiscovering {
             kCGNullWindowID
         ) as? [[String: Any]] else { return nil }
         let current = rows.compactMap(makeCandidate(from:)).filter { $0.processIdentifier == processIdentifier }
-        for screen in NSScreen.screens {
-            guard let identifier = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else { continue }
-            let geometry = DisplayGeometry(identifier: identifier, frame: screen.frame, visibleFrame: screen.visibleFrame, coreGraphicsBounds: CGDisplayBounds(identifier))
-            if let candidate = WindowCandidateResolver.uniqueCandidate(
-                processIdentifier: processIdentifier,
-                bounds: geometry.coreGraphicsRect(fromAppKit: bounds),
-                title: title,
-                among: current
-            ) {
-                return candidate
-            }
-        }
-        return nil
+        return WindowCandidateResolver.uniqueCandidate(
+            processIdentifier: processIdentifier,
+            bounds: bounds,
+            title: title,
+            among: current
+        )
     }
 
     private func accessibilityElement(from value: CFTypeRef) -> AXUIElement? {

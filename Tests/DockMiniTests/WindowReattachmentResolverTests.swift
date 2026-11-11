@@ -64,4 +64,17 @@ final class WindowReattachmentResolverTests: XCTestCase {
 
         XCTAssertEqual(choices.map(\.windowID), [1])
     }
+
+    func testUntitledCoreGraphicsWindowMatchesByAccessibilityFrame() {
+        let chrome = WindowCandidate(windowID: 77, processIdentifier: 9, bundleIdentifier: "com.google.Chrome", title: nil, ownerName: "Google Chrome", bounds: CGRect(x: 0, y: 31, width: 1920, height: 1049), isOnScreen: true)
+
+        let match = WindowCandidateResolver.uniqueCandidate(
+            processIdentifier: 9,
+            bounds: CGRect(x: 0, y: 31, width: 1920, height: 1049),
+            title: "Inbox - Google Chrome",
+            among: [chrome]
+        )
+
+        XCTAssertEqual(match?.windowID, 77)
+    }
 }
