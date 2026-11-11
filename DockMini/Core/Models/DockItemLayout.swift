@@ -2,11 +2,19 @@ import CoreGraphics
 
 enum DockItemLayout {
     static let edgePadding: CGFloat = 10
+    /// Space above the icon that keeps the hover close badge inside the item frame.
+    static let badgeInset: CGFloat = 8
+    /// Extra hit width beyond the icon, so the icon is easy to hit without claiming the whole cell.
+    static let hitPadding: CGFloat = 8
+
+    static func iconSide(for configuration: DockConfiguration) -> CGFloat {
+        min(configuration.iconSize, max(configuration.thickness - 20, 20))
+    }
 
     static func size(for configuration: DockConfiguration) -> CGSize {
         CGSize(
             width: configuration.edge == .bottom ? 84 : max(configuration.thickness - 20, 28),
-            height: min(configuration.iconSize, max(configuration.thickness - 20, 20)) + 18
+            height: iconSide(for: configuration) + 18 + badgeInset
         )
     }
 
@@ -21,6 +29,12 @@ enum DockItemLayout {
         return 2 * edgePadding
             + CGFloat(itemCount) * itemLength
             + CGFloat(itemCount - 1) * configuration.itemSpacing
+    }
+
+    /// Hit region of an item: the icon column across the item's full length.
+    static func hitFrame(forItemFrame frame: CGRect, configuration: DockConfiguration) -> CGRect {
+        let width = min(frame.width, iconSide(for: configuration) + 2 * hitPadding)
+        return CGRect(x: frame.midX - width / 2, y: frame.minY, width: width, height: frame.height)
     }
 
     private static func length(of size: CGSize, for configuration: DockConfiguration) -> CGFloat {

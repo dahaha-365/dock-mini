@@ -110,7 +110,13 @@ final class DockPanel: NSPanel {
             onMovePanel: onMovePanel,
             onMoveDragStarted: onMoveDragStarted,
             onResizePanel: onResizePanel,
-            onItemFramesChange: { [weak self] frames in self?.itemFrames = frames }
+            onItemFramesChange: { [weak self] frames in
+                guard let self else { return }
+                self.itemFrames = frames
+                self.hostingView.itemHitFrames = frames.values.map {
+                    DockItemLayout.hitFrame(forItemFrame: $0, configuration: self.hostingView.panelConfiguration)
+                }
+            }
         )
     }
 
@@ -160,6 +166,8 @@ final class DockPanel: NSPanel {
 private final class DockPanelHostingView: NSHostingView<DockPanelContent> {
     var panelConfiguration = DockConfiguration()
     var onResizePanel: ((DockResizeHandle, CGSize) -> Void)?
+    /// Pinned item hit regions in this view's coordinates, reported by the SwiftUI content.
+    var itemHitFrames: [CGRect] = []
     private let resizeView = DockPanelResizeView(frame: .zero)
 
     override func viewDidMoveToWindow() {
@@ -172,6 +180,9 @@ private final class DockPanelHostingView: NSHostingView<DockPanelContent> {
         let pointInHostingView = superview.map { convert(point, from: $0) } ?? point
         if resizeView.hitTest(pointInHostingView) != nil {
             return resizeView
+        }
+        if itemHitFrames.contains(where: { $0.contains(pointInHostingView) }) {
+            return super.hitTest(point)
         }
         if let moveView = findMoveView(in: self),
            moveView.isMoveHit(at: pointInHostingView, in: self) {
@@ -288,7 +299,6 @@ private struct DockPanelContent: View {
                     .fill(.regularMaterial)
                 DockPanelMoveView(
                     configuration: configuration,
-                    pinnedWindowCount: pinnedWindows.count,
                     onMovePanel: onMovePanel,
                     onMoveDragStarted: onMoveDragStarted
                 )
@@ -338,11 +348,13 @@ private struct DockPanelContent: View {
                 .foregroundStyle(.secondary)
         } else {
             ForEach(Array(pinnedWindows.enumerated()), id: \.element.id) { index, window in
+                let adaptiveIconSize = DockItemLayout.iconSide(for: configuration)
                 Button {
+                    // Not using .disabled: it would also disable the hover actions overlaid on this item.
+                    guard window.availability == .available else { return }
                     onActivateWindow(window)
                 } label: {
                     VStack(spacing: 3) {
-                        let adaptiveIconSize = min(configuration.iconSize, max(configuration.thickness - 20, 20))
                         ZStack {
                             appIcon(for: window)
                                 .resizable()
@@ -357,11 +369,22 @@ private struct DockPanelContent: View {
                             .frame(height: 14)
                             .opacity(configuration.showsWindowTitles ? 1 : 0)
                     }
+                    .padding(.top, DockItemLayout.badgeInset)
+                    .opacity(window.availability == .available ? 1 : 0.45)
                     .frame(width: itemSize.width, height: itemSize.height)
                 }
                 .buttonStyle(.plain)
-                .disabled(window.availability != .available)
                 .help("\(t(.activateWindow)): \(window.title ?? window.displayLabel)")
+                .overlay(alignment: .topLeading) {
+                    if hoveredWindowID == window.id {
+                        closeBadge(for: window, iconSide: adaptiveIconSize)
+                    }
+                }
+                .overlay {
+                    if hoveredWindowID == window.id {
+                        itemActionOverlay(for: window, iconSide: adaptiveIconSize)
+                    }
+                }
                 .contextMenu {
                     Button(t(.removeFromDock)) { onRemoveWindow(window) }
                 }
@@ -423,21 +446,6 @@ private struct DockPanelContent: View {
                         transaction.animation = nil
                     }
                 }
-                if window.availability == .windowUnavailable {
-                    Button(t(.tryAgain)) { onRetryWindow(window) }
-                        .font(.caption2)
-                        .buttonStyle(.borderless)
-                }
-                if window.availability == .ownerTerminated {
-                    Text(t(.appClosed))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                if window.availability == .needsReattachment {
-                    Button(t(.chooseWindow)) { onRetryWindow(window) }
-                        .font(.caption2)
-                        .buttonStyle(.borderless)
-                }
             }
         }
         if let activationErrorMessage {
@@ -470,6 +478,68 @@ private struct DockPanelContent: View {
 
     private var itemStride: CGFloat {
         DockItemLayout.stride(for: configuration)
+    }
+
+    /// Red close badge straddling the icon's top-left corner, shown on hover.
+    private func closeBadge(for window: PinnedWindow, iconSide: CGFloat) -> some View {
+        let iconLeft = (itemSize.width - iconSide) / 2
+        return Button {
+            onRemoveWindow(window)
+        } label: {
+            Image(systemName: "xmark.circle.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, .red)
+                .font(.system(size: 14))
+        }
+        .buttonStyle(.plain)
+        .frame(width: 16, height: 16)
+        .offset(x: max(0, iconLeft - 8), y: 0)
+        .help(t(.removeFromDock))
+        .accessibilityLabel(t(.removeFromDock))
+    }
+
+    /// State actions floating over the icon on hover, so they take no layout space.
+    @ViewBuilder
+    private func itemActionOverlay(for window: PinnedWindow, iconSide: CGFloat) -> some View {
+        let pillTop = DockItemLayout.badgeInset + iconSide / 2 - 9
+        switch window.availability {
+        case .available:
+            EmptyView()
+        case .needsReattachment:
+            ZStack(alignment: .top) {
+                Color.clear.allowsHitTesting(false)
+                Button(t(.chooseWindow)) { onRetryWindow(window) }
+                    .buttonStyle(.plain)
+                    .font(.caption2)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, pillTop)
+            }
+        case .windowUnavailable:
+            ZStack(alignment: .top) {
+                Color.clear.allowsHitTesting(false)
+                Button(t(.tryAgain)) { onRetryWindow(window) }
+                    .buttonStyle(.plain)
+                    .font(.caption2)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, pillTop)
+            }
+        case .ownerTerminated:
+            ZStack(alignment: .top) {
+                Color.clear.allowsHitTesting(false)
+                Text(t(.appClosed))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, pillTop)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     /// Keeps the dragged item under the pointer while its layout slot moves with reordering.
@@ -635,23 +705,21 @@ private final class DockPanelResizeView: NSView {
 
 private struct DockPanelMoveView: NSViewRepresentable {
     let configuration: DockConfiguration
-    let pinnedWindowCount: Int
     let onMovePanel: (CGSize) -> Void
     let onMoveDragStarted: () -> Void
 
     func makeNSView(context: Context) -> MoveView {
         let view = MoveView(frame: .zero)
-        view.update(configuration: configuration, pinnedWindowCount: pinnedWindowCount, onMovePanel: onMovePanel, onMoveDragStarted: onMoveDragStarted)
+        view.update(configuration: configuration, onMovePanel: onMovePanel, onMoveDragStarted: onMoveDragStarted)
         return view
     }
 
     func updateNSView(_ view: MoveView, context: Context) {
-        view.update(configuration: configuration, pinnedWindowCount: pinnedWindowCount, onMovePanel: onMovePanel, onMoveDragStarted: onMoveDragStarted)
+        view.update(configuration: configuration, onMovePanel: onMovePanel, onMoveDragStarted: onMoveDragStarted)
     }
 
     final class MoveView: NSView {
         private var configuration = DockConfiguration()
-        private var pinnedWindowCount = 0
         private var onMovePanel: ((CGSize) -> Void)?
         private var onMoveDragStarted: (() -> Void)?
         private var mouseDownTime: TimeInterval?
@@ -660,23 +728,21 @@ private struct DockPanelMoveView: NSViewRepresentable {
 
         func update(
             configuration: DockConfiguration,
-            pinnedWindowCount: Int,
             onMovePanel: @escaping (CGSize) -> Void,
             onMoveDragStarted: @escaping () -> Void
         ) {
             self.configuration = configuration
-            self.pinnedWindowCount = pinnedWindowCount
             self.onMovePanel = onMovePanel
             self.onMoveDragStarted = onMoveDragStarted
         }
 
         func isMoveHit(at point: NSPoint, in hostingView: NSView) -> Bool {
-            isBlankMoveArea(at: convert(point, from: hostingView)) && !isPinnedItem(at: convert(point, from: hostingView))
+            isBlankMoveArea(at: convert(point, from: hostingView))
         }
 
+        /// The hosting view routes blank areas here, so this view never claims hits on its own.
         override func hitTest(_ point: NSPoint) -> NSView? {
-            guard isMoveHit(at: convert(point, from: superview), in: superview ?? self) else { return nil }
-            return self
+            nil
         }
 
         override func mouseDown(with event: NSEvent) {
@@ -728,32 +794,6 @@ private struct DockPanelMoveView: NSViewRepresentable {
             isMovingPanel = false
             NSCursor.arrow.set()
             onMovePanel?(.zero)
-        }
-
-        private func isPinnedItem(at point: NSPoint) -> Bool {
-            guard pinnedWindowCount > 0 else { return false }
-            let iconSize = min(configuration.iconSize, max(configuration.thickness - 20, 20))
-            let cellHeight = iconSize + 18
-            let cellWidth = configuration.edge == .bottom ? 84 : max(configuration.thickness - 20, 28)
-            let totalWidth = configuration.edge == .bottom
-                ? CGFloat(pinnedWindowCount) * 84 + CGFloat(max(0, pinnedWindowCount - 1)) * configuration.itemSpacing
-                : cellWidth
-            let totalHeight = configuration.edge == .bottom
-                ? cellHeight
-                : CGFloat(pinnedWindowCount) * cellHeight + CGFloat(max(0, pinnedWindowCount - 1)) * configuration.itemSpacing
-            let startX = (bounds.width - totalWidth) / 2
-            let startY = (bounds.height - totalHeight) / 2
-            let itemSize = CGSize(width: cellWidth, height: cellHeight)
-            for index in 0..<pinnedWindowCount {
-                let origin: CGPoint
-                if configuration.edge == .bottom {
-                    origin = CGPoint(x: startX + CGFloat(index) * (84 + configuration.itemSpacing), y: startY)
-                } else {
-                    origin = CGPoint(x: startX, y: startY + CGFloat(index) * (cellHeight + configuration.itemSpacing))
-                }
-                if CGRect(origin: origin, size: itemSize).contains(point) { return true }
-            }
-            return false
         }
 
         private func isBlankMoveArea(at point: NSPoint) -> Bool {

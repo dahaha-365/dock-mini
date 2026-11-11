@@ -4,6 +4,9 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Fix unresponsive "Choose Window" and "Try Again" actions: they now float over the icon on hover, take no layout space, and are no longer disabled by their parent button.
+- Place the red close badge at the icon's top-left corner, and shrink each item's hit region to the icon column so empty panel space remains draggable. Item hit regions now follow the real layout instead of hand-computed positions.
+
 - Show a red close button at the top-left of a pinned item on hover instead of text remove buttons.
 - Grow the Dock panel along its edge when pinned items do not fit, keep edge clearance at the maximum length, and scroll the items beyond that.
 - Bind restored saved windows automatically when their application has exactly one eligible window; ambiguous cases still require a choice. Menu-bar rows now show the unresolved or unavailable state.
