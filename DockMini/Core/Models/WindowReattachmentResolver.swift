@@ -22,7 +22,12 @@ enum WindowReattachmentResolver {
     ) -> [WindowCandidate] {
         var result: [WindowCandidate] = []
         for frame in accessibilityFrames {
-            let matches = candidates.filter { WindowCandidateResolver.boundsMatch($0.bounds, frame) }
+            var matches = candidates.filter { WindowCandidateResolver.boundsMatch($0.bounds, frame) }
+            // Windows on other Spaces can share the exact frame of an on-screen window. The on-screen one is the
+            // window the Accessibility frame refers to; without a single such window the frame stays ambiguous.
+            if matches.count > 1 {
+                matches = matches.filter(\.isOnScreen)
+            }
             guard matches.count == 1, let match = matches.first,
                   !result.contains(where: { $0.windowID == match.windowID })
             else { continue }

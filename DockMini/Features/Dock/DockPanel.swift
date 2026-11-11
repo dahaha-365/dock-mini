@@ -488,26 +488,12 @@ private struct DockPanelContent: View {
         case .available:
             EmptyView()
         case .needsReattachment:
-            ZStack(alignment: .top) {
-                Color.clear.allowsHitTesting(false)
-                Button(t(.chooseWindow)) { onRetryWindow(window) }
-                    .buttonStyle(.plain)
-                    .font(.caption2)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.top, pillTop)
+            iconActionButton(systemName: "rectangle.stack", help: t(.chooseWindow), iconSide: iconSide) {
+                onRetryWindow(window)
             }
         case .windowUnavailable:
-            ZStack(alignment: .top) {
-                Color.clear.allowsHitTesting(false)
-                Button(t(.tryAgain)) { onRetryWindow(window) }
-                    .buttonStyle(.plain)
-                    .font(.caption2)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.top, pillTop)
+            iconActionButton(systemName: "arrow.clockwise", help: t(.tryAgain), iconSide: iconSide) {
+                onRetryWindow(window)
             }
         case .ownerTerminated:
             ZStack(alignment: .top) {
@@ -521,6 +507,26 @@ private struct DockPanelContent: View {
                     .padding(.top, pillTop)
                     .allowsHitTesting(false)
             }
+        }
+    }
+
+    /// Circular system-symbol action centered on the icon. Text is kept out of the control so it fits every language.
+    private func iconActionButton(systemName: String, help: String, iconSide: CGFloat, action: @escaping () -> Void) -> some View {
+        let diameter: CGFloat = 22
+        let centerY = DockItemLayout.badgeInset + iconSide / 2
+        return ZStack(alignment: .top) {
+            Color.clear.allowsHitTesting(false)
+            Button(action: action) {
+                Image(systemName: systemName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: diameter, height: diameter)
+                    .background(.regularMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(.separator, lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+            .help(help)
+            .accessibilityLabel(help)
+            .offset(y: centerY - diameter / 2)
         }
     }
 

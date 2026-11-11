@@ -78,3 +78,16 @@ final class WindowReattachmentResolverTests: XCTestCase {
         XCTAssertEqual(match?.windowID, 77)
     }
 }
+
+final class WindowReattachmentSpaceTests: XCTestCase {
+    func testOnScreenWindowWinsOverOffSpaceWindowsWithTheSameFrame() {
+        let frame = CGRect(x: 456, y: 254, width: 1433, height: 1024)
+        let offSpaceA = WindowCandidate(windowID: 40635, processIdentifier: 1, bundleIdentifier: "com.apple.finder", title: "subscribes", ownerName: "Finder", bounds: frame, isOnScreen: false)
+        let offSpaceB = WindowCandidate(windowID: 33538, processIdentifier: 1, bundleIdentifier: "com.apple.finder", title: "debug", ownerName: "Finder", bounds: frame, isOnScreen: false)
+        let onScreen = WindowCandidate(windowID: 50, processIdentifier: 1, bundleIdentifier: "com.apple.finder", title: "dist", ownerName: "Finder", bounds: frame, isOnScreen: true)
+
+        let choices = WindowReattachmentResolver.standardWindowCandidates(matching: [frame], among: [offSpaceA, offSpaceB, onScreen])
+
+        XCTAssertEqual(choices.map(\.windowID), [50])
+    }
+}
