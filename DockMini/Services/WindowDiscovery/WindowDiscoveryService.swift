@@ -1,9 +1,12 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import os
 
 @MainActor
 final class WindowDiscoveryService: WindowDiscovering {
+    private let logger = Logger(subsystem: "com.dockmini.app", category: "window-discovery")
+
     func visibleWindowCandidates() async throws -> [WindowCandidate] {
         guard let rows = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements],
@@ -94,11 +97,30 @@ final class WindowDiscoveryService: WindowDiscovering {
                 !$0.bundleIdentifier.isEmpty &&
                 $0.bounds.contains(point)
         }
-        return hitCandidates.first { candidate in
-            standardWindowFrames(processIdentifier: candidate.processIdentifier).contains {
-                WindowCandidateResolver.boundsMatch($0, candidate.bounds)
-            }
+        guard let frontmost = hitCandidates.first else {
+            logger.notice("Drag origin has no on-screen window; hit candidates: 0")
+            return nil
         }
+        var frameCache: [Int32: [CGRect]] = [:]
+        func frames(for processIdentifier: Int32) -> [CGRect] {
+            if let cached = frameCache[processIdentifier] { return cached }
+            let frames = standardWindowFrames(processIdentifier: processIdentifier)
+            frameCache[processIdentifier] = frames
+            return frames
+        }
+        if let match = hitCandidates.first(where: { candidate in
+            frames(for: candidate.processIdentifier).contains { WindowCandidateResolver.boundsMatch($0, candidate.bounds) }
+        }) {
+            return match
+        }
+        // Some apps expose no standard windows through Accessibility. Accept the window only when it is the sole
+        // window of its process at this point, so the identity stays unambiguous.
+        let sameProcessHits = hitCandidates.filter { $0.processIdentifier == frontmost.processIdentifier }
+        if frames(for: frontmost.processIdentifier).isEmpty, sameProcessHits.count == 1 {
+            return frontmost
+        }
+        logger.notice("Drag origin rejected: hit windows \(hitCandidates.count, privacy: .public), standard frames \(frames(for: frontmost.processIdentifier).count, privacy: .public)")
+        return nil
     }
 
     /// Frames of an app's Accessibility standard windows, which are the windows Mission Control lists.

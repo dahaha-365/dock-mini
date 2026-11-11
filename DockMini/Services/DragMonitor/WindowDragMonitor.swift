@@ -148,23 +148,23 @@ final class WindowDragMonitor: WindowDragMonitoring {
                     logger.debug("Accepted validated window drop")
                     onStatusChange?(.listening)
                 case .alreadyPinned:
-                    logger.debug("Rejected duplicate pinned-window drop")
+                    logger.notice("Rejected duplicate pinned-window drop")
                     onStatusChange?(.windowAlreadyPinned)
                 case .stale, .none:
-                    logger.debug("Rejected drop because the window identity is stale")
+                    logger.notice("Rejected drop because the window identity is stale")
                     onStatusChange?(.windowNoLongerAvailable)
                 }
             case .noEligibleOrigin:
-                logger.debug("Rejected drop without an eligible window origin")
+                logger.notice("Rejected drop without an eligible window origin")
                 onStatusChange?(.windowNotPinned)
             case .staleOrigin:
-                logger.debug("Rejected drop because the origin window is stale")
+                logger.notice("Rejected drop because the origin window is stale")
                 onStatusChange?(.windowNoLongerAvailable)
             case .outsideDropTarget:
-                logger.debug("Rejected drop outside Dock Mini")
+                logger.notice("Rejected drop outside Dock Mini")
                 onStatusChange?(.outsideDropTarget)
             case .dragTooShort:
-                logger.debug("Ignored drag below the minimum movement threshold")
+                logger.notice("Ignored drag below the minimum movement threshold")
             case nil:
                 break
             }

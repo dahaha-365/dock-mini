@@ -8,7 +8,10 @@ enum WindowPreviewGeometry {
     static let contentPadding = 8.0
     /// Gap between the header and the image.
     static let headerSpacing = 8.0
-    static let panelHeaderHeight = 56.0
+    /// Fixed header box (app name line plus window title line), so the layout never depends on measuring text.
+    static let headerAreaHeight = 34.0
+    /// Everything except the image area: padding, header box and the gap below it.
+    static let chromeHeight = 2 * contentPadding + headerAreaHeight + headerSpacing
     static let screenMargin = 12.0
 
     struct Layout: Equatable {
@@ -67,7 +70,7 @@ enum WindowPreviewGeometry {
         imageAspectRatio: Double,
         preferredHeight: Double? = nil,
         anchorFrame: CGRect? = nil,
-        chromeHeight: Double = panelHeaderHeight
+        chromeHeight: Double = chromeHeight
     ) -> CGRect {
         let margin = screenMargin
         let gap = 12.0

@@ -4,6 +4,8 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Lay out the preview from fixed header constants and give the content the exact panel size, so the image fills the panel with no leftover area.
+- Accept a drag origin for apps that expose no standard Accessibility windows when it is the only window of its process at that point; log rejection reasons (no identifiers or titles) at notice level to diagnose pinning failures.
 - Measure the preview header and size the panel to the window's exact proportions, so the image fills the panel with no black or empty area in live or snapshot mode.
 - Find the dragged window from the front-to-back window list and match it against its app's Accessibility standard windows, so web-content helper processes (Chrome) no longer block pinning.
 - Show the Dock Mini icon on toast notices so their source is clear.

@@ -46,13 +46,13 @@ final class WindowPreviewPanel: NSPanel {
         onActivateWindow: @escaping () -> Void,
         onOpenScreenRecordingSettings: @escaping () -> Void
     ) {
-        let content = { (panelWidth: Double, imageSize: CGSize) in
+        let content = { (panelSize: CGSize, imageSize: CGSize) in
             WindowPreviewContent(
                 image: image,
                 message: message,
                 showsSettingsButton: showsSettingsButton,
                 imageSize: imageSize,
-                panelWidth: panelWidth,
+                panelSize: panelSize,
                 appName: appName,
                 windowTitle: windowTitle,
                 showsWindowTitle: showsWindowTitle,
@@ -69,20 +69,20 @@ final class WindowPreviewPanel: NSPanel {
         let availableHeight = max(1, visibleFrame.height - margin * 2)
         let width = min(max(1, previewPanelWidth), availableWidth)
 
-        // Measure the real header and padding instead of estimating them, so the image area can fill the
-        // panel exactly and the panel keeps the window's own proportions.
-        hostingView.rootView = content(width, .zero)
-        let chromeHeight = Double(hostingView.fittingSize.height)
-
+        // The layout is computed from fixed constants, and the SwiftUI content is given the exact panel size,
+        // so the material always fills the panel and the image keeps the window's proportions.
         let layout = WindowPreviewGeometry.layout(
             preferredWidth: width,
             imageAspectRatio: imageAspectRatio,
-            chromeHeight: chromeHeight,
+            chromeHeight: WindowPreviewGeometry.chromeHeight,
             availableWidth: availableWidth,
             availableHeight: availableHeight,
             preferredHeight: previewPanelHeight
         )
-        hostingView.rootView = content(layout.panelWidth, layout.imageSize)
+        hostingView.rootView = content(
+            CGSize(width: layout.panelWidth, height: layout.panelHeight),
+            layout.imageSize
+        )
         let rect = WindowPreviewGeometry.frame(
             dockFrame: dockFrame,
             visibleFrame: visibleFrame,
@@ -90,8 +90,7 @@ final class WindowPreviewPanel: NSPanel {
             preferredWidth: layout.panelWidth,
             imageAspectRatio: imageAspectRatio,
             preferredHeight: layout.panelHeight,
-            anchorFrame: anchorFrame,
-            chromeHeight: chromeHeight
+            anchorFrame: anchorFrame
         )
         setFrame(rect, display: true)
         orderFrontRegardless()
@@ -109,7 +108,7 @@ struct WindowPreviewContent: View {
     let message: String?
     let showsSettingsButton: Bool
     let imageSize: CGSize
-    let panelWidth: Double
+    let panelSize: CGSize
     let appName: String?
     let windowTitle: String?
     let showsWindowTitle: Bool
@@ -125,7 +124,7 @@ struct WindowPreviewContent: View {
             message: DockStrings.text(.loadingPreview, language: .englishUS),
             showsSettingsButton: false,
             imageSize: CGSize(width: 320, height: 180),
-            panelWidth: 340,
+            panelSize: CGSize(width: 340, height: 180 + WindowPreviewGeometry.chromeHeight),
             appName: nil,
             windowTitle: nil,
             showsWindowTitle: true,
@@ -139,19 +138,21 @@ struct WindowPreviewContent: View {
 
     var body: some View {
         VStack(spacing: WindowPreviewGeometry.headerSpacing) {
-            if let appName {
-                VStack(spacing: 2) {
+            VStack(spacing: 2) {
+                if let appName {
                     Text(appName)
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
-                    if let windowTitle, !windowTitle.isEmpty {
-                        Text(windowTitle)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                }
+                if let windowTitle, !windowTitle.isEmpty {
+                    Text(windowTitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
+            .frame(width: panelSize.width - 2 * WindowPreviewGeometry.contentPadding, height: WindowPreviewGeometry.headerAreaHeight)
+            .clipped()
             Group {
                 if let image {
                     Image(decorative: image, scale: 1)
@@ -176,9 +177,10 @@ struct WindowPreviewContent: View {
                     .frame(width: imageSize.width, height: imageSize.height)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(WindowPreviewGeometry.contentPadding)
-        .frame(width: panelWidth)
+        .frame(width: panelSize.width, height: panelSize.height)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onHover { inside in
