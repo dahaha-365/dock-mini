@@ -45,6 +45,9 @@ enum DisplayGeometryResolver {
 
 enum DockEdgeSnapResolver {
     static let edgeClearance: CGFloat = 24
+    /// A panel end this close to a screen end sits in a corner, so it is pulled back by `edgeClearance`.
+    /// Anywhere else the released position is kept exactly.
+    static let cornerTolerance: CGFloat = 8
 
     static func edge(for frame: CGRect, in visibleFrame: CGRect) -> DockEdge {
         let distances: [(DockEdge, CGFloat)] = [
@@ -65,13 +68,13 @@ enum DockEdgeSnapResolver {
         let thickness = min(configuration.thickness, edge == .bottom ? visibleFrame.height : visibleFrame.width)
         switch edge {
         case .left:
-            let y = boundedOrigin(frame.midY - length / 2, minimum: visibleFrame.minY, extent: visibleFrame.height, length: length)
+            let y = placedOrigin(frame.midY - length / 2, minimum: visibleFrame.minY, extent: visibleFrame.height, length: length)
             return CGRect(x: visibleFrame.minX, y: y, width: thickness, height: length)
         case .right:
-            let y = boundedOrigin(frame.midY - length / 2, minimum: visibleFrame.minY, extent: visibleFrame.height, length: length)
+            let y = placedOrigin(frame.midY - length / 2, minimum: visibleFrame.minY, extent: visibleFrame.height, length: length)
             return CGRect(x: visibleFrame.maxX - thickness, y: y, width: thickness, height: length)
         case .bottom:
-            let x = boundedOrigin(frame.midX - length / 2, minimum: visibleFrame.minX, extent: visibleFrame.width, length: length)
+            let x = placedOrigin(frame.midX - length / 2, minimum: visibleFrame.minX, extent: visibleFrame.width, length: length)
             return CGRect(x: x, y: visibleFrame.minY, width: length, height: thickness)
         }
     }
@@ -93,9 +96,16 @@ enum DockEdgeSnapResolver {
             axisExtent = visibleFrame.width
             length = frame.width
         }
-        let clearance = min(edgeClearance, max((axisExtent - length) / 2, 0))
-        let available = max(axisExtent - length - 2 * clearance, 1)
-        return Double(min(max((origin - axisMinimum - clearance) / available, 0), 1))
+        let available = axisExtent - length
+        guard available > 0 else { return 0 }
+        return Double(min(max((origin - axisMinimum) / available, 0), 1))
+    }
+
+    /// Along-axis origin for a normalized position. The full range is usable; corner positions are pulled back.
+    static func axisOrigin(normalized: Double, minimum: CGFloat, extent: CGFloat, length: CGFloat) -> CGFloat {
+        let available = max(extent - length, 0)
+        let proposed = minimum + available * CGFloat(min(max(normalized, 0), 1))
+        return placedOrigin(proposed, minimum: minimum, extent: extent, length: length)
     }
 
     static func configuration(
@@ -115,8 +125,16 @@ enum DockEdgeSnapResolver {
         return configuration.validated()
     }
 
-    private static func boundedOrigin(_ proposed: CGFloat, minimum: CGFloat, extent: CGFloat, length: CGFloat) -> CGFloat {
+    static func placedOrigin(_ proposed: CGFloat, minimum: CGFloat, extent: CGFloat, length: CGFloat) -> CGFloat {
+        let maximum = minimum + max(extent - length, 0)
         let clearance = min(edgeClearance, max((extent - length) / 2, 0))
-        return min(max(proposed, minimum + clearance), minimum + extent - length - clearance)
+        let clamped = min(max(proposed, minimum), maximum)
+        if clamped - minimum <= cornerTolerance {
+            return min(minimum + clearance, maximum)
+        }
+        if maximum - clamped <= cornerTolerance {
+            return max(maximum - clearance, minimum)
+        }
+        return clamped
     }
 }

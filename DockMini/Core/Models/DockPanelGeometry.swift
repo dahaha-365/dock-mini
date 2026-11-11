@@ -32,29 +32,26 @@ enum DockPanelGeometry {
         case .left:
             length = min(panelLength, visibleFrame.height)
             thickness = min(configuration.thickness, visibleFrame.width)
-            let clearance = min(DockEdgeSnapResolver.edgeClearance, max((visibleFrame.height - length) / 2, 0))
             rect = CGRect(
                 x: screenFrame.minX,
-                y: visibleFrame.minY + clearance + (visibleFrame.height - length - 2 * clearance) * configuration.edgePosition,
+                y: DockEdgeSnapResolver.axisOrigin(normalized: configuration.edgePosition, minimum: visibleFrame.minY, extent: visibleFrame.height, length: length),
                 width: thickness,
                 height: length
             )
         case .right:
             length = min(panelLength, visibleFrame.height)
             thickness = min(configuration.thickness, visibleFrame.width)
-            let clearance = min(DockEdgeSnapResolver.edgeClearance, max((visibleFrame.height - length) / 2, 0))
             rect = CGRect(
                 x: screenFrame.maxX - thickness,
-                y: visibleFrame.minY + clearance + (visibleFrame.height - length - 2 * clearance) * configuration.edgePosition,
+                y: DockEdgeSnapResolver.axisOrigin(normalized: configuration.edgePosition, minimum: visibleFrame.minY, extent: visibleFrame.height, length: length),
                 width: thickness,
                 height: length
             )
         case .bottom:
             length = min(panelLength, visibleFrame.width)
             thickness = min(configuration.thickness, visibleFrame.height)
-            let clearance = min(DockEdgeSnapResolver.edgeClearance, max((visibleFrame.width - length) / 2, 0))
             rect = CGRect(
-                x: visibleFrame.minX + clearance + (visibleFrame.width - length - 2 * clearance) * configuration.edgePosition,
+                x: DockEdgeSnapResolver.axisOrigin(normalized: configuration.edgePosition, minimum: visibleFrame.minX, extent: visibleFrame.width, length: length),
                 y: screenFrame.minY,
                 width: length,
                 height: thickness

@@ -235,17 +235,12 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertEqual(bottomRightPanel.maxX, visibleFrame.maxX - DockEdgeSnapResolver.edgeClearance)
     }
 
-    func testNormalizedDockPositionIncludesAdjacentEdgeClearance() {
+    func testNormalizedDockPositionSpansTheFullAxisRange() {
         let visibleFrame = CGRect(x: 0, y: 0, width: 1000, height: 800)
-        let frame = CGRect(x: 0, y: 24, width: 68, height: 360)
 
-        XCTAssertEqual(DockEdgeSnapResolver.normalizedPosition(for: frame, edge: .left, in: visibleFrame), 0)
+        XCTAssertEqual(DockEdgeSnapResolver.normalizedPosition(for: CGRect(x: 0, y: 0, width: 68, height: 360), edge: .left, in: visibleFrame), 0)
         XCTAssertEqual(
-            DockEdgeSnapResolver.normalizedPosition(
-                for: CGRect(x: 0, y: 416, width: 68, height: 360),
-                edge: .left,
-                in: visibleFrame
-            ),
+            DockEdgeSnapResolver.normalizedPosition(for: CGRect(x: 0, y: 440, width: 68, height: 360), edge: .left, in: visibleFrame),
             1
         )
     }
@@ -253,7 +248,37 @@ final class DockConfigurationTests: XCTestCase {
     func testDockPanelUsesNormalizedPositionAlongSelectedEdge() {
         let configuration = DockConfiguration(edge: .left, edgePosition: 0.25)
         let frame = DockPanelGeometry.frame(for: configuration, in: CGRect(x: 0, y: 0, width: 1000, height: 800))
-        XCTAssertEqual(frame.minY, 122)
+        XCTAssertEqual(frame.minY, 110, accuracy: 0.01)
+    }
+
+    func testReleasedPanelAwayFromCornersKeepsItsExactPosition() {
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let released = CGRect(x: 0, y: 300, width: 68, height: 360)
+
+        let configuration = DockEdgeSnapResolver.configuration(
+            from: released,
+            existing: DockConfiguration(edge: .bottom, dockLength: 360, thickness: 68),
+            edge: .left,
+            visibleFrame: visibleFrame
+        )
+        let snapped = DockPanelGeometry.frame(for: configuration, in: visibleFrame)
+
+        XCTAssertEqual(snapped.minY, 300, accuracy: 0.01)
+    }
+
+    func testReleasedPanelInACornerIsPulledBackToClearance() {
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let released = CGRect(x: 0, y: 2, width: 68, height: 360)
+
+        let configuration = DockEdgeSnapResolver.configuration(
+            from: released,
+            existing: DockConfiguration(edge: .bottom, dockLength: 360, thickness: 68),
+            edge: .left,
+            visibleFrame: visibleFrame
+        )
+        let snapped = DockPanelGeometry.frame(for: configuration, in: visibleFrame)
+
+        XCTAssertEqual(snapped.minY, DockEdgeSnapResolver.edgeClearance, accuracy: 0.01)
     }
 
     func testPinnedWindowOrderMovesOnlyValidIndices() {
