@@ -1,0 +1,49 @@
+import AppKit
+import SwiftUI
+
+/// Title capsule shown outside the Dock panel: sized to its text up to a maximum width; longer titles scroll continuously like a marquee.
+/// Motion is computed per frame from the clock, not from SwiftUI animations, which the panel's root suppresses.
+struct TitleCapsule: View {
+    let text: String
+    let maximumWidth: CGFloat
+
+    private static let horizontalPadding: CGFloat = 6
+    private static let font = NSFont.preferredFont(forTextStyle: .caption2)
+
+    private var textWidth: CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: Self.font]).width)
+    }
+
+    private var label: some View {
+        Text(text)
+            .font(.caption2)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    var body: some View {
+        let contentWidth = max(1, maximumWidth - 2 * Self.horizontalPadding)
+        Group {
+            if textWidth > contentWidth {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                    HStack(spacing: TitleMarquee.gap) {
+                        label
+                        label
+                    }
+                    .offset(x: -TitleMarquee.travel(
+                        elapsed: context.date.timeIntervalSinceReferenceDate,
+                        textWidth: textWidth
+                    ))
+                    .frame(width: contentWidth, alignment: .leading)
+                    .clipped()
+                }
+            } else {
+                label
+                    .frame(width: textWidth, alignment: .leading)
+            }
+        }
+        .padding(.horizontal, Self.horizontalPadding)
+        .padding(.vertical, 2)
+        .background(.regularMaterial, in: Capsule())
+    }
+}

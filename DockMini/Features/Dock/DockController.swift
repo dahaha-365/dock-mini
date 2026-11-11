@@ -47,6 +47,7 @@ final class DockController: ObservableObject {
     private var isStarted = false
     private var dropInsertionIndex: Int?
     private let dragIconPanel = DragIconPanel()
+    private let titlePanel = DockTitlePanel()
     var activePreviewWindowID: UUID? { activePreviewID }
 
     func apply(_ configuration: DockConfiguration) {
@@ -235,7 +236,7 @@ final class DockController: ObservableObject {
             guard abs(snapped.minX - frame.minX) > 1 || abs(snapped.minY - frame.minY) > 1 ||
                     abs(snapped.width - frame.width) > 1 || abs(snapped.height - frame.height) > 1
             else { return }
-            self.panel?.setDockFrame(snapped)
+            self.panel?.setDockFrame(snapped, animationDuration: self.configuration.animationDuration)
             self.onConfigurationChange?(self.configuration)
             self.updatePanelContent()
         }
@@ -454,6 +455,7 @@ final class DockController: ObservableObject {
         screenObserverTokens.removeAll()
         _ = revealState.handle(.stop)
         dragIconPanel.hide()
+        titlePanel.hide()
         panel?.close()
         panel = nil
     }
@@ -574,6 +576,7 @@ final class DockController: ObservableObject {
     }
 
     private func previewEntered(_ window: PinnedWindow) {
+        showTitle(for: window)
         guard window.availability == .available else { return }
         cancelPreviewStopTask()
         guard activePreviewID != window.id else { return }
@@ -620,6 +623,7 @@ final class DockController: ObservableObject {
     }
 
     private func previewExited() {
+        hideTitle()
         cancelPreviewStopTask()
         if previewStartTask != nil {
             previewGeneration &+= 1
@@ -747,6 +751,30 @@ final class DockController: ObservableObject {
         } else {
             dragIconPanel.hide()
         }
+    }
+
+    private func showTitle(for window: PinnedWindow) {
+        guard configuration.showsWindowTitles,
+              window.availability == .available,
+              let panel,
+              let anchor = panel.itemScreenFrame(for: window.id),
+              let screen = panel.screen
+        else {
+            hideTitle()
+            return
+        }
+        titlePanel.show(
+            title: window.title ?? window.displayLabel,
+            maximumWidth: DockItemLayout.titleMaximumWidth(for: configuration),
+            anchor: anchor,
+            dockFrame: panel.frame,
+            edge: configuration.edge,
+            visibleFrame: screen.visibleFrame
+        )
+    }
+
+    private func hideTitle() {
+        titlePanel.hide()
     }
 
     func clearDropInsertion() {

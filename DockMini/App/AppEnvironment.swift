@@ -475,7 +475,13 @@ final class AppEnvironment: ObservableObject {
                     return
                 }
                 let savedItem = PersistedPinnedWindow(window: savedWindow)
-                guard let selectedCandidate = Self.chooseWindowCandidate(eligible, language: configuration.language) else { return }
+                let appIcon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: savedWindow.bundleIdentifier)
+                    .map { NSWorkspace.shared.icon(forFile: $0.path) }
+                guard let selectedCandidate = Self.chooseWindowCandidate(
+                    eligible,
+                    language: configuration.language,
+                    icon: appIcon
+                ) else { return }
                 guard WindowReattachmentResolver.canReattach(selectedCandidate, to: savedItem, among: candidates),
                       windowDiscovery.isCurrent(selectedCandidate),
                       !pinnedWindows.contains(where: {
@@ -709,9 +715,16 @@ final class AppEnvironment: ObservableObject {
         DockStrings.text(key, language: configuration.language)
     }
 
-    private static func chooseWindowCandidate(_ candidates: [WindowCandidate], language: DockLanguage) -> WindowCandidate? {
+    private static func chooseWindowCandidate(
+        _ candidates: [WindowCandidate],
+        language: DockLanguage,
+        icon: NSImage?
+    ) -> WindowCandidate? {
         guard !candidates.isEmpty else { return nil }
         let alert = NSAlert()
+        if let icon {
+            alert.icon = icon
+        }
         alert.messageText = DockStrings.text(.chooseWindowTitle, language: language)
         alert.informativeText = DockStrings.text(.chooseWindowMessage, language: language)
         let selector = NSPopUpButton(frame: CGRect(x: 0, y: 0, width: 320, height: 26), pullsDown: false)

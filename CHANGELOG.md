@@ -4,6 +4,10 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Give pinned icons priority over the resize zone so thin panels keep full icon hit areas.
+- Animate the Dock panel's snap to a new edge after it is moved.
+- Show hover titles in a floating label outside the panel, beside the icon's center line, so they no longer overlap icons or take layout space.
+- Show the pinned window's app icon in the choose-window dialog instead of the Dock Mini icon.
 - Scroll long hover titles continuously like a marquee, driven by a per-frame timeline instead of SwiftUI animations that the panel suppresses.
 - Cap hover title capsules at 1.5x the icon size so long titles scroll inside the panel on every edge.
 - Remove the "Activate window" tooltip from pinned items.
