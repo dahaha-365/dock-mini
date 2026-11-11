@@ -24,7 +24,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 - Close the menu before the choose-window dialog opens and activate Dock Mini so the dialog is not hidden behind the menu.
 - Restyle menu-bar pinned rows as native menu items: 22 pt rows, system selection colors, secondary status text, and an SF Symbol remove button shown only while highlighted.
 - Reserve the title capsule's height below the last item on vertical Dock panels so the content is visually balanced.
-- Check pinned windows every two seconds and remove items whose app has quit or whose window has been gone for two consecutive checks, animating them out of the panel.
+- Withdraw the periodic check that removed pinned items automatically; it removed windows that were still open. Items are removed only by user action again.
 - Remove the root transaction override in the Dock panel so item removal and reordering animations play.
 - Fix Accessibility window frames being converted as AppKit coordinates when matching windows, which broke menu-bar pinning and position restore for apps such as Chrome whose titles are hidden from CoreGraphics.
 - Lay out the preview from fixed header constants and give the content the exact panel size, so the image fills the panel with no leftover area.
