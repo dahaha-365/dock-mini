@@ -49,6 +49,7 @@ final class WindowPreviewPanel: NSPanel {
         appName: String?,
         windowTitle: String?,
         showsWindowTitle: Bool,
+        contentChromeHeight: Double,
         language: DockLanguage,
         dockFrame: CGRect,
         anchorFrame: CGRect?,
@@ -84,7 +85,8 @@ final class WindowPreviewPanel: NSPanel {
             preferredWidth: previewPanelWidth,
             imageAspectRatio: imageAspectRatio,
             preferredHeight: previewPanelHeight,
-            anchorFrame: anchorFrame
+            anchorFrame: anchorFrame,
+            chromeHeight: contentChromeHeight
         )
         setFrame(rect, display: true)
         orderFrontRegardless()

@@ -46,4 +46,26 @@ final class WindowPreviewAnchorTests: XCTestCase {
 
         XCTAssertEqual(frame.midX, dockFrame.midX, accuracy: 0.5)
     }
+
+    func testAutomaticHeightMatchesImageAndContentChrome() {
+        let chrome = WindowPreviewGeometry.contentChromeHeight(hasAppName: true, hasWindowTitle: true)
+        let frame = WindowPreviewGeometry.frame(
+            dockFrame: dockFrame,
+            visibleFrame: visibleFrame,
+            edge: .bottom,
+            preferredWidth: 360,
+            imageAspectRatio: 16.0 / 9.0,
+            chromeHeight: chrome
+        )
+
+        XCTAssertEqual(frame.height, (360 - 16) * 9 / 16 + chrome, accuracy: 0.01)
+    }
+
+    func testChromeShrinksWithoutWindowTitleOrAppName() {
+        XCTAssertLessThan(
+            WindowPreviewGeometry.contentChromeHeight(hasAppName: true, hasWindowTitle: false),
+            WindowPreviewGeometry.contentChromeHeight(hasAppName: true, hasWindowTitle: true)
+        )
+        XCTAssertEqual(WindowPreviewGeometry.contentChromeHeight(hasAppName: false, hasWindowTitle: false), 16)
+    }
 }

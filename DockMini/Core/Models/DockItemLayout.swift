@@ -14,7 +14,7 @@ enum DockItemLayout {
     static func size(for configuration: DockConfiguration) -> CGSize {
         CGSize(
             width: configuration.edge == .bottom ? 84 : max(configuration.thickness - 20, 28),
-            height: iconSide(for: configuration) + 18 + 2 * badgeInset
+            height: iconSide(for: configuration) + 2 * badgeInset
         )
     }
 

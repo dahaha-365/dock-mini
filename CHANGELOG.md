@@ -4,6 +4,8 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Show window titles as a floating label on hover, so bottom-edge icons are strictly vertically centered.
+- Size the preview panel from the actual image and content padding, so its height matches the preview area.
 - Remove the duplicate close badge so each pinned item shows one.
 - Center the icon and title block vertically in a bottom-edge Dock panel.
 - Align the preview panel with the hovered icon's center line on the side nearest the icon.

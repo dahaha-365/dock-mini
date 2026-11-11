@@ -360,24 +360,12 @@ private struct DockPanelContent: View {
                     guard window.availability == .available else { return }
                     onActivateWindow(window)
                 } label: {
-                    VStack(spacing: 3) {
-                        ZStack {
-                            appIcon(for: window)
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: adaptiveIconSize, height: adaptiveIconSize)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: adaptiveIconSize)
-                        Text(window.title ?? window.displayLabel)
-                            .lineLimit(1)
-                            .font(.caption2)
-                            .frame(height: 14)
-                            .opacity(configuration.showsWindowTitles ? 1 : 0)
-                    }
-                    .padding(.vertical, DockItemLayout.badgeInset)
-                    .opacity(window.availability == .available ? 1 : 0.45)
-                    .frame(width: itemSize.width, height: itemSize.height)
+                    appIcon(for: window)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: adaptiveIconSize, height: adaptiveIconSize)
+                        .opacity(window.availability == .available ? 1 : 0.45)
+                        .frame(width: itemSize.width, height: itemSize.height)
                 }
                 .buttonStyle(.plain)
                 .help("\(t(.activateWindow)): \(window.title ?? window.displayLabel)")
@@ -389,6 +377,19 @@ private struct DockPanelContent: View {
                 .overlay {
                     if hoveredWindowID == window.id {
                         itemActionOverlay(for: window, iconSide: adaptiveIconSize)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if hoveredWindowID == window.id, configuration.showsWindowTitles, window.availability == .available {
+                        Text(window.title ?? window.displayLabel)
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .frame(maxWidth: 120)
+                            .background(.regularMaterial, in: Capsule())
+                            .padding(.bottom, DockItemLayout.badgeInset)
+                            .allowsHitTesting(false)
                     }
                 }
                 .contextMenu {

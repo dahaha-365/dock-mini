@@ -702,6 +702,10 @@ final class DockController: ObservableObject {
             appName: appName,
             windowTitle: activeWindow?.title,
             showsWindowTitle: true,
+            contentChromeHeight: WindowPreviewGeometry.contentChromeHeight(
+                hasAppName: appName != nil,
+                hasWindowTitle: !(activeWindow?.title ?? "").isEmpty
+            ),
             language: configuration.language,
             dockFrame: panel?.frame ?? .zero,
             anchorFrame: activePreviewID.flatMap { panel?.itemScreenFrame(for: $0) },
