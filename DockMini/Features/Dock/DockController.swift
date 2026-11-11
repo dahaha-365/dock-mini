@@ -45,6 +45,8 @@ final class DockController: ObservableObject {
     private var snapshotCaptureIDs: Set<UUID> = []
     private var snapshotGeneration: UInt64 = 0
     private var isStarted = false
+    private var dropInsertionIndex: Int?
+    private let dragIconPanel = DragIconPanel()
     var activePreviewWindowID: UUID? { activePreviewID }
 
     func apply(_ configuration: DockConfiguration) {
@@ -448,6 +450,7 @@ final class DockController: ObservableObject {
         screenObserverTokens.forEach(NotificationCenter.default.removeObserver)
         screenObserverTokens.removeAll()
         _ = revealState.handle(.stop)
+        dragIconPanel.hide()
         panel?.close()
         panel = nil
     }
@@ -540,6 +543,7 @@ final class DockController: ObservableObject {
         panel?.apply(
             configuration,
             pinnedWindows: pinnedWindows,
+            dropInsertionIndex: dropInsertionIndex,
             onActivateWindow: { [weak self] window in self?.onActivateWindow?(window) },
             activationErrorMessage: activationErrorMessage,
             activationRequiresAccessibility: activationRequiresAccessibility,
@@ -720,5 +724,33 @@ final class DockController: ObservableObject {
               let screen = panel.screen ?? screenForPointer(),
               let geometry = displayGeometry(for: screen) else { return nil }
         return panel.insertionIndex(atScreenPoint: geometry.appKitPoint(fromCoreGraphics: point))
+    }
+
+    func updateDropInsertion(atCoreGraphicsPoint point: CGPoint, candidate: WindowCandidate?) {
+        let isOverPanel = windowDiscoveryBounds.contains(point)
+        let index = isOverPanel ? pinnedWindowInsertionIndex(atCoreGraphicsPoint: point) : nil
+        setDropInsertionIndex(index)
+        if isOverPanel, let candidate {
+            dragIconPanel.show(processIdentifier: candidate.processIdentifier, at: NSEvent.mouseLocation)
+        } else {
+            dragIconPanel.hide()
+        }
+    }
+
+    func clearDropInsertion() {
+        dragIconPanel.hide()
+        setDropInsertionIndex(nil)
+    }
+
+    private func setDropInsertionIndex(_ index: Int?) {
+        guard index != dropInsertionIndex else { return }
+        let wasDragging = dropInsertionIndex != nil
+        dropInsertionIndex = index
+        updatePanelContent()
+        if index != nil, !wasDragging {
+            apply(revealState.handle(.pointerEntered))
+        } else if index == nil, wasDragging, !(panel?.frame.contains(NSEvent.mouseLocation) ?? false) {
+            apply(revealState.handle(.pointerExited(autoHide: configuration.autoHide, delay: configuration.hideDelay)))
+        }
     }
 }

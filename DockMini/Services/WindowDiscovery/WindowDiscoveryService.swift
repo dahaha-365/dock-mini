@@ -97,18 +97,23 @@ final class WindowDiscoveryService: WindowDiscovering {
     }
 
     func restoreWindowPosition(_ candidate: WindowCandidate) async -> Bool {
+        guard let window = resolveWindow(for: candidate) else { return false }
+        return await animateWindow(window, to: candidate.bounds.origin)
+    }
+
+    private func resolveWindow(for candidate: WindowCandidate) -> AXUIElement? {
         guard AXIsProcessTrusted(),
               let rows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        else { return false }
+        else { return nil }
         let current = rows.compactMap(makeCandidate(from:))
         guard let currentCandidate = WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current) else {
-            return false
+            return nil
         }
         let app = AXUIElementCreateApplication(pid_t(candidate.processIdentifier))
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windowsReference) == .success,
               let windows = windowsReference as? [AXUIElement]
-        else { return false }
+        else { return nil }
         let matches = windows.filter { element in
             accessibilityIdentity(
                 element,
@@ -116,18 +121,24 @@ final class WindowDiscoveryService: WindowDiscovering {
                 among: current
             )?.matchesRuntimeIdentity(of: currentCandidate) == true
         }
-        guard matches.count == 1, let window = matches.first else { return false }
+        guard matches.count == 1 else { return nil }
+        return matches.first
+    }
+
+    private func animateWindow(_ window: AXUIElement, to target: CGPoint) async -> Bool {
         // AX positions use the same global top-left coordinate space as CGWindow bounds, not AppKit's bottom-left space.
-        let target = candidate.bounds.origin
         let start = accessibilityBounds(of: window)?.origin ?? target
         for position in WindowRestoreAnimation.positions(from: start, to: target, frameCount: WindowRestoreAnimation.frameCount) {
-            var framePosition = position
-            guard let value = AXValueCreate(.cgPoint, &framePosition),
-                  AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success
-            else { return false }
+            guard setPosition(position, of: window) else { return false }
             try? await Task.sleep(for: WindowRestoreAnimation.frameDelay)
         }
         return true
+    }
+
+    private func setPosition(_ position: CGPoint, of window: AXUIElement) -> Bool {
+        var framePosition = position
+        guard let value = AXValueCreate(.cgPoint, &framePosition) else { return false }
+        return AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success
     }
 
     func isProcessRunning(_ processIdentifier: Int32) -> Bool {

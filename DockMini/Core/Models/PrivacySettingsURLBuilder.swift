@@ -12,6 +12,14 @@ enum PrivacySettingsPane: String, CaseIterable {
         case .screenRecording: "Privacy_ScreenCapture"
         }
     }
+
+    var labelKey: DockStrings.Key {
+        switch self {
+        case .accessibility: .accessibility
+        case .inputMonitoring: .inputMonitoring
+        case .screenRecording: .screenRecording
+        }
+    }
 }
 
 enum PrivacySettingsURLBuilder {

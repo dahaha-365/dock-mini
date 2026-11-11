@@ -43,7 +43,10 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
 
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
-        button.image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: "Dock Mini")
+        let appIcon = NSApp.applicationIconImage?.copy() as? NSImage
+        appIcon?.size = NSSize(width: 18, height: 18)
+        appIcon?.isTemplate = false
+        button.image = appIcon
         button.toolTip = "Dock Mini"
     }
 

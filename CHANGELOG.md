@@ -4,6 +4,12 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Fix dropping a window into the Dock panel always appending it: the panel now computes the insertion index from its own item frames.
+- Make a pinned item follow the pointer while it is dragged to reorder, while the other items animate into place.
+- Add an Open at Login setting backed by `SMAppService.mainApp`, with approval and failure guidance, and a Restart Dock Mini action in Settings for permissions that only take effect after relaunch.
+- Show the app icon under the pointer while a dragged window is over the Dock panel; the window is no longer moved during the drag and returns to its original position on drop.
+- Show a manual System Settings route when a privacy pane cannot be opened, and a Settings hint when a permission request produces no visible prompt.
+- Show a live insertion indicator while dragging a window over the Dock panel, reveal the panel on entry, and pin the window at the indicated position on drop.
 - Animate the window's return to its original position after pinning, and animate pinned items out of the Dock panel when they are removed or dragged out.
 - Fix pinned windows shifting vertically after being dropped into Dock Mini by restoring their original position in the Accessibility coordinate space.
 - Increase the default Settings window height from 680 to 760 points.

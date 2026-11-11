@@ -14,9 +14,13 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var isPinnedPersistenceEnabled = false
     @Published private(set) var pendingReattachmentCount = 0
     @Published private(set) var isPinShortcutConflicting = false
+    @Published private(set) var permissionPromptHint: PrivacySettingsPane?
+    @Published private(set) var launchAtLoginState: LaunchAtLoginState = .disabled
+    @Published private(set) var launchAtLoginFailed = false
 
     let dockController: DockController
     let permissionManager: PermissionManaging
+    let launchAtLogin: LaunchAtLoginManaging
     private var settingsWindowController: SettingsWindowController?
     private let windowDiscovery: WindowDiscoveryService
     private let windowActivation: WindowActivationService
@@ -30,6 +34,7 @@ final class AppEnvironment: ObservableObject {
     private var previousApplicationToken: NSObjectProtocol?
     private var previousFrontmostProcessIdentifier: Int32?
     private var permissionStatusRefreshTask: Task<Void, Never>?
+    private var permissionPromptHintTask: Task<Void, Never>?
 
     init() {
         if let data = UserDefaults.standard.data(forKey: "dockMini.configuration"),
@@ -38,6 +43,7 @@ final class AppEnvironment: ObservableObject {
         }
         let permissionManager = PermissionManager()
         self.permissionManager = permissionManager
+        self.launchAtLogin = LaunchAtLoginService()
         self.dockController = DockController()
         self.windowDiscovery = WindowDiscoveryService()
         self.windowActivation = WindowActivationService(windowDiscovery: windowDiscovery)
@@ -59,6 +65,7 @@ final class AppEnvironment: ObservableObject {
             }
         }
         self.isPinnedPersistenceEnabled = dockStore.isPersistenceEnabled
+        self.launchAtLoginState = launchAtLogin.state
         if dockStore.isPersistenceEnabled {
             pinnedWindows = dockStore.items.map(PinnedWindow.init(restored:))
             pendingReattachmentCount = pinnedWindows.count
@@ -68,6 +75,9 @@ final class AppEnvironment: ObservableObject {
         }
         dockController.onOpenAccessibilitySettings = { [weak self] in
             self?.openAccessibilitySettings()
+        }
+        permissionManager.onSettingsOpenFailed = { [weak self] pane in
+            self?.presentSettingsOpenFailure(pane)
         }
         dockController.onPreviewWindow = { [weak self] window, onFrame in
             self?.startPreview(for: window, onFrame: onFrame)
@@ -169,8 +179,11 @@ final class AppEnvironment: ObservableObject {
             shouldIgnoreDragOrigin: { [weak self] point in
                 self?.dockController.windowDiscoveryBounds.contains(point) ?? false
             },
-            onDragLocation: { [weak self] point in
-                self?.dockController.updateTargetDisplay(atCoreGraphicsPoint: point)
+            onDragLocation: { [weak self] point, candidate in
+                self?.handleDragLocation(point, candidate: candidate)
+            },
+            onDragEnded: { [weak self] in
+                self?.dockController.clearDropInsertion()
             },
             onDrop: { [weak self] candidate, point in
                 guard let self else { return .stale }
@@ -207,10 +220,45 @@ final class AppEnvironment: ObservableObject {
             wasAccessibilityAuthorized != isAccessibilityAuthorized {
             refreshWindowPinningPermission()
         }
+        if let permissionPromptHint, isAuthorized(permissionPromptHint) {
+            self.permissionPromptHint = nil
+        }
+    }
+
+    private func isAuthorized(_ pane: PrivacySettingsPane) -> Bool {
+        switch pane {
+        case .accessibility: permissionManager.accessibilityAuthorized()
+        case .inputMonitoring: permissionManager.inputMonitoringAuthorized()
+        case .screenRecording: permissionManager.screenRecordingAuthorized()
+        }
+    }
+
+    private func schedulePermissionPromptHint(for pane: PrivacySettingsPane) {
+        permissionPromptHint = nil
+        permissionPromptHintTask?.cancel()
+        permissionPromptHintTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(2))
+            } catch {
+                return
+            }
+            // A system prompt normally takes focus from Dock Mini, so an active app with no grant suggests none appeared.
+            guard let self, !self.isAuthorized(pane), NSApp.isActive else { return }
+            self.permissionPromptHint = pane
+        }
+    }
+
+    private func presentSettingsOpenFailure(_ pane: PrivacySettingsPane) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = localized(.dockMini)
+        alert.informativeText = String(format: localized(.settingsOpenFailed), localized(pane.labelKey))
+        alert.runModal()
     }
 
     func requestInputMonitoringPermission() {
         _ = permissionManager.requestInputMonitoringAccess()
+        schedulePermissionPromptHint(for: .inputMonitoring)
         refreshPermissionStatuses()
         refreshWindowPinningPermission()
         schedulePermissionStatusRefresh()
@@ -218,6 +266,7 @@ final class AppEnvironment: ObservableObject {
 
     func requestAccessibilityPermission() {
         _ = permissionManager.requestAccessibilityAccess()
+        schedulePermissionPromptHint(for: .accessibility)
         refreshPermissionStatuses()
         refreshWindowPinningPermission()
         schedulePermissionStatusRefresh()
@@ -225,11 +274,13 @@ final class AppEnvironment: ObservableObject {
 
     func requestScreenRecordingPermission() {
         _ = permissionManager.requestScreenRecordingAccess()
+        schedulePermissionPromptHint(for: .screenRecording)
         refreshPermissionStatuses()
         schedulePermissionStatusRefresh()
     }
 
     func refreshPermissionStatusAndRetry() {
+        launchAtLoginState = launchAtLogin.state
         refreshPermissionStatuses()
         refreshWindowPinningPermission()
         schedulePermissionStatusRefresh()
@@ -253,7 +304,26 @@ final class AppEnvironment: ObservableObject {
         schedulePermissionStatusRefresh()
     }
 
+    func setLaunchAtLoginEnabled(_ enabled: Bool) {
+        do {
+            try launchAtLogin.setEnabled(enabled)
+            launchAtLoginFailed = false
+        } catch {
+            launchAtLoginFailed = true
+        }
+        launchAtLoginState = launchAtLogin.state
+    }
+
+    func openLoginItemsSettings() {
+        launchAtLogin.openLoginItemsSettings()
+    }
+
+    func restartDockMini() {
+        AppRelauncher.relaunch()
+    }
+
     func applicationDidBecomeActive() {
+        launchAtLoginState = launchAtLogin.state
         refreshPermissionStatuses()
         schedulePermissionStatusRefresh()
         settingsWindowController?.restoreAfterExternalApplication()
@@ -530,6 +600,11 @@ final class AppEnvironment: ObservableObject {
             dockController.captureSnapshotForPinnedWindow(pinnedWindow)
         }
         return .pinned
+    }
+
+    private func handleDragLocation(_ point: CGPoint, candidate: WindowCandidate?) {
+        dockController.updateTargetDisplay(atCoreGraphicsPoint: point)
+        dockController.updateDropInsertion(atCoreGraphicsPoint: point, candidate: candidate)
     }
 
     private func restorePinnedWindowPosition(_ candidate: WindowCandidate) {

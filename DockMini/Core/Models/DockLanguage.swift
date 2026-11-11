@@ -144,6 +144,13 @@ enum DockStrings {
         case recordShortcut
         case pressShortcut
         case shortcutConflict
+        case settingsOpenFailed
+        case promptNotShownHint
+        case launchAtLogin
+        case launchAtLoginApproval
+        case launchAtLoginFailed
+        case restartForPermissions
+        case restartDockMini
     }
 
     private static let translations: [DockLanguage: [Key: String]] = [
@@ -214,6 +221,13 @@ enum DockStrings {
 
     private static let supplementalTranslations: [DockLanguage: [Key: String]] = [
         .englishUS: [
+            .launchAtLogin: "Open at Login",
+            .launchAtLoginApproval: "Allow Dock Mini in System Settings > General > Login Items to finish enabling this.",
+            .launchAtLoginFailed: "Couldn’t change the login setting. Move Dock Mini to Applications and try again.",
+            .restartForPermissions: "Some permissions take effect after Dock Mini restarts.",
+            .restartDockMini: "Restart Dock Mini",
+            .settingsOpenFailed: "System Settings couldn’t be opened. Open System Settings > Privacy & Security > %@ manually. If it still won’t open, a configuration profile or device management policy may restrict it.",
+            .promptNotShownHint: "No prompt appeared? macOS may not show it again after an earlier choice. Use Open Settings to allow Dock Mini in %@.",
             .permissionPromptHelp: "Core Graphics can report access for this running process, but macOS provides no API to check whether Dock Mini appears in the Input Monitoring list. If it is missing, use Open Settings, click +, add the Dock Mini.app at the path below, enable it, then quit and reopen Dock Mini. Do not add the SwiftPM executable. The Request button alone may not add the app to the list.",
             .permissionClientPath: "Current app path",
             .processAuthorized: "Process authorized",
@@ -243,6 +257,13 @@ enum DockStrings {
             .untitled: "Untitled", .windowNumber: "Window %d", .restoreSelectedWindow: "Restore Selected Window"
         ],
         .simplifiedChinese: [
+            .launchAtLogin: "开机时启动",
+            .launchAtLoginApproval: "请在“系统设置 > 通用 > 登录项”中允许 Dock Mini，才能完成设置。",
+            .launchAtLoginFailed: "无法更改开机启动设置。请将 Dock Mini 移到“应用程序”文件夹后重试。",
+            .restartForPermissions: "部分权限需要重新启动 Dock Mini 后才会生效。",
+            .restartDockMini: "重新启动 Dock Mini",
+            .settingsOpenFailed: "无法打开系统设置。请手动前往“系统设置 > 隐私与安全性 > %@”。若仍无法打开，可能受描述文件或设备管理策略限制。",
+            .promptNotShownHint: "没有出现授权提示？macOS 可能不会再次弹出提示。请点击“打开设置”，在“%@”中手动允许 Dock Mini。",
             .permissionPromptHelp: "Core Graphics 只能报告当前进程是否有权限；macOS 没有公开 API 可查询 Dock Mini 是否出现在输入监控列表中。如果列表里没有，请点“打开设置”，点击“+”添加下方路径对应的 Dock Mini.app 并启用，然后完全退出并重新打开 Dock Mini。不要添加 SwiftPM 可执行文件。“申请”按钮本身不一定会将应用加入列表。",
             .permissionClientPath: "当前应用路径",
             .processAuthorized: "当前进程已授权",
@@ -272,6 +293,13 @@ enum DockStrings {
             .untitled: "未命名", .windowNumber: "窗口 %d", .restoreSelectedWindow: "恢复所选窗口"
         ],
         .french: [
+            .launchAtLogin: "Ouvrir au lancement",
+            .launchAtLoginApproval: "Autorisez Dock Mini dans Réglages Système > Général > Ouverture à la session pour terminer.",
+            .launchAtLoginFailed: "Impossible de modifier ce réglage. Déplacez Dock Mini dans Applications, puis réessayez.",
+            .restartForPermissions: "Certaines autorisations ne prennent effet qu’après un redémarrage de Dock Mini.",
+            .restartDockMini: "Redémarrer Dock Mini",
+            .settingsOpenFailed: "Impossible d’ouvrir Réglages Système. Ouvrez-le manuellement : Réglages Système > Confidentialité et sécurité > %@. Si cela persiste, un profil de configuration ou une stratégie de gestion peut le restreindre.",
+            .promptNotShownHint: "Aucune demande affichée ? macOS peut ne pas la réafficher après un choix précédent. Utilisez Ouvrir les réglages pour autoriser Dock Mini dans « %@ ».",
             .permissionPromptHelp: "Core Graphics indique uniquement si le processus actuel a accès ; macOS ne fournit pas d’API publique pour vérifier la présence de Dock Mini dans la liste. S’il manque, ouvrez les réglages, cliquez sur +, ajoutez l’app Dock Mini.app du chemin ci-dessous, activez-la, puis quittez et relancez Dock Mini. Le bouton Demander ne l’ajoute pas forcément à la liste.",
             .permissionClientPath: "Chemin de l’app actuelle",
             .processAuthorized: "Processus autorisé",
@@ -301,6 +329,13 @@ enum DockStrings {
             .untitled: "Sans titre", .windowNumber: "Fenêtre %d", .restoreSelectedWindow: "Restaurer la fenêtre choisie"
         ],
         .german: [
+            .launchAtLogin: "Beim Anmelden öffnen",
+            .launchAtLoginApproval: "Erlaube Dock Mini unter Systemeinstellungen > Allgemein > Anmeldeobjekte, um dies abzuschließen.",
+            .launchAtLoginFailed: "Die Anmeldeeinstellung konnte nicht geändert werden. Verschiebe Dock Mini in den Ordner „Programme“ und versuche es erneut.",
+            .restartForPermissions: "Einige Berechtigungen werden erst nach einem Neustart von Dock Mini wirksam.",
+            .restartDockMini: "Dock Mini neu starten",
+            .settingsOpenFailed: "Systemeinstellungen konnten nicht geöffnet werden. Öffne sie manuell unter Systemeinstellungen > Datenschutz & Sicherheit > %@. Falls das weiterhin nicht klappt, kann ein Konfigurationsprofil oder eine Geräteverwaltung dies einschränken.",
+            .promptNotShownHint: "Keine Anfrage sichtbar? macOS zeigt sie nach einer früheren Entscheidung möglicherweise nicht erneut. Öffne die Einstellungen und erlaube Dock Mini unter „%@“.",
             .permissionPromptHelp: "„Autorisiert“ bedeutet, dass Core Graphics dem aktuellen Prozess Zugriff meldet; macOS bietet keine öffentliche API, um den Listeneintrag zu prüfen. Falls Dock Mini fehlt, öffne die Einstellungen, klicke auf +, füge die unten angezeigte Dock Mini.app hinzu, aktiviere sie und starte Dock Mini neu. Autorisiere nicht die SwiftPM-Datei.",
             .permissionClientPath: "Pfad der aktuellen App",
             .processAuthorized: "Prozess autorisiert",
@@ -330,6 +365,13 @@ enum DockStrings {
             .untitled: "Ohne Titel", .windowNumber: "Fenster %d", .restoreSelectedWindow: "Ausgewähltes Fenster wiederherstellen"
         ],
         .spanish: [
+            .launchAtLogin: "Abrir al iniciar sesión",
+            .launchAtLoginApproval: "Permite Dock Mini en Ajustes del Sistema > General > Elementos de inicio de sesión para completarlo.",
+            .launchAtLoginFailed: "No se pudo cambiar la opción de inicio de sesión. Mueve Dock Mini a Aplicaciones e inténtalo de nuevo.",
+            .restartForPermissions: "Algunos permisos se aplican después de reiniciar Dock Mini.",
+            .restartDockMini: "Reiniciar Dock Mini",
+            .settingsOpenFailed: "No se pudo abrir Ajustes del Sistema. Ábrelo manualmente: Ajustes del Sistema > Privacidad y seguridad > %@. Si sigue sin abrirse, puede deberse a un perfil de configuración o a una política de administración del dispositivo.",
+            .promptNotShownHint: "¿No aparece la solicitud? macOS puede no volver a mostrarla tras una decisión anterior. Abre Ajustes y permite Dock Mini en «%@».",
             .permissionPromptHelp: "“Autorizado” significa que Core Graphics informa acceso para este proceso; macOS no ofrece una API pública para comprobar si aparece en la lista. Si Dock Mini no aparece, abre Ajustes, pulsa +, añade la Dock Mini.app indicada abajo, actívala y reinicia Dock Mini. No autorices el ejecutable de SwiftPM.",
             .permissionClientPath: "Ruta de la app actual",
             .processAuthorized: "Proceso autorizado",
@@ -359,6 +401,13 @@ enum DockStrings {
             .untitled: "Sin título", .windowNumber: "Ventana %d", .restoreSelectedWindow: "Restaurar ventana seleccionada"
         ],
         .japanese: [
+            .launchAtLogin: "ログイン時に開く",
+            .launchAtLoginApproval: "この設定を完了するには、システム設定 > 一般 > ログイン項目で Dock Mini を許可してください。",
+            .launchAtLoginFailed: "ログイン時の設定を変更できませんでした。Dock Mini を「アプリケーション」フォルダに移動してから再試行してください。",
+            .restartForPermissions: "一部の許可は Dock Mini を再起動した後に反映されます。",
+            .restartDockMini: "Dock Mini を再起動",
+            .settingsOpenFailed: "システム設定を開けませんでした。「システム設定 > プライバシーとセキュリティ > %@」から手動で開いてください。それでも開けない場合は、構成プロファイルや端末管理の制限が原因の可能性があります。",
+            .promptNotShownHint: "許可のダイアログが表示されませんか？以前の選択により、macOS が再表示しない場合があります。「設定を開く」から「%@」で Dock Mini を手動で許可してください。",
             .permissionPromptHelp: "「許可済み」は Core Graphics が現在のプロセスのアクセスを報告している状態です。macOS にはリストへの表示を確認する公開 API がありません。Dock Mini が一覧にない場合は、「設定を開く」から「+」を押し、下に表示された Dock Mini.app を追加して有効にし、Dock Mini を終了して再起動してください。SwiftPM 実行ファイルは許可しないでください。",
             .permissionClientPath: "現在のアプリのパス",
             .processAuthorized: "現在のプロセスは許可済み",
@@ -386,6 +435,24 @@ enum DockStrings {
             .chooseWindowTitle: "復元するウィンドウを選択",
             .chooseWindowMessage: "保存済み項目に対応する現在のウィンドウを選択してください。タイトルで自動照合はしません。",
             .untitled: "無題", .windowNumber: "ウィンドウ %d", .restoreSelectedWindow: "選択したウィンドウを復元"
+        ],
+        .traditionalChinese: [
+            .launchAtLogin: "開機時啟動",
+            .launchAtLoginApproval: "請在「系統設定 > 一般 > 登入項目」中允許 Dock Mini，才能完成設定。",
+            .launchAtLoginFailed: "無法變更開機啟動設定。請將 Dock Mini 移到「應用程式」資料夾後再試一次。",
+            .restartForPermissions: "部分權限需要重新啟動 Dock Mini 後才會生效。",
+            .restartDockMini: "重新啟動 Dock Mini",
+            .settingsOpenFailed: "無法開啟系統設定。請手動前往「系統設定 > 隱私權與安全性 > %@」。若仍無法開啟，可能受描述檔或裝置管理政策限制。",
+            .promptNotShownHint: "沒有出現授權提示？macOS 可能不會再次彈出提示。請點選「開啟設定」，在「%@」中手動允許 Dock Mini。"
+        ],
+        .korean: [
+            .launchAtLogin: "로그인 시 열기",
+            .launchAtLoginApproval: "이 설정을 완료하려면 시스템 설정 > 일반 > 로그인 항목에서 Dock Mini를 허용하세요.",
+            .launchAtLoginFailed: "로그인 설정을 변경할 수 없습니다. Dock Mini를 응용 프로그램 폴더로 옮긴 뒤 다시 시도하세요.",
+            .restartForPermissions: "일부 권한은 Dock Mini를 다시 시작한 후에 적용됩니다.",
+            .restartDockMini: "Dock Mini 다시 시작",
+            .settingsOpenFailed: "시스템 설정을 열 수 없습니다. 시스템 설정 > 개인정보 보호 및 보안 > %@에서 직접 열어 주세요. 계속 열리지 않으면 구성 프로파일이나 기기 관리 정책 때문일 수 있습니다.",
+            .promptNotShownHint: "권한 요청 창이 나타나지 않나요? 이전 선택 때문에 macOS가 다시 표시하지 않을 수 있습니다. 설정 열기로 “%@”에서 Dock Mini를 직접 허용하세요."
         ]
     ]
 }

@@ -28,7 +28,7 @@ if [[ -n "${CODE_SIGN_IDENTITY:-}" ]]; then
 else
   DEFAULT_LOCAL_SIGNING_IDENTITY="Dock Mini Local Signing"
   if security find-identity -v -p codesigning 2>/dev/null \
-    | rg -Fq "\"$DEFAULT_LOCAL_SIGNING_IDENTITY\""; then
+    | grep -Fq "\"$DEFAULT_LOCAL_SIGNING_IDENTITY\""; then
     SIGNING_IDENTITY="$DEFAULT_LOCAL_SIGNING_IDENTITY"
   else
     SIGNING_IDENTITY="-"

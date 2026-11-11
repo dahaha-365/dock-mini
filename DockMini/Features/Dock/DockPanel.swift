@@ -16,6 +16,8 @@ final class DockPanel: NSPanel {
     var onPanelMoved: ((NSRect) -> Void)?
     var onMovePanel: ((CGSize) -> Void)?
     var onResizePanel: ((DockResizeHandle, CGSize) -> Void)?
+    private var itemFrames: [UUID: CGRect] = [:]
+    private var pinnedWindowIDs: [UUID] = []
 
     init(contentRect: NSRect) {
         hostingView = DockPanelHostingView(rootView: DockPanelContent(
@@ -23,6 +25,7 @@ final class DockPanel: NSPanel {
             onPointerEntered: {},
             onPointerExited: {},
             pinnedWindows: [],
+            dropInsertionIndex: nil,
             onActivateWindow: { _ in },
             activationErrorMessage: nil,
             activationRequiresAccessibility: false,
@@ -36,7 +39,8 @@ final class DockPanel: NSPanel {
             onReorderWindows: { _, _ in },
             onMovePanel: { _ in },
             onMoveDragStarted: {},
-            onResizePanel: { _, _ in }
+            onResizePanel: { _, _ in },
+            onItemFramesChange: { _ in }
         ))
         super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
@@ -60,6 +64,7 @@ final class DockPanel: NSPanel {
     func apply(
         _ configuration: DockConfiguration,
         pinnedWindows: [PinnedWindow],
+        dropInsertionIndex: Int?,
         onActivateWindow: @escaping (PinnedWindow) -> Void,
         activationErrorMessage: String?,
         activationRequiresAccessibility: Bool,
@@ -76,11 +81,13 @@ final class DockPanel: NSPanel {
     ) {
         hostingView.updatePanelConfiguration(configuration)
         hostingView.onResizePanel = { [weak self] handle, delta in self?.onResizePanel?(handle, delta) }
+        pinnedWindowIDs = pinnedWindows.map(\.id)
         hostingView.rootView = DockPanelContent(
             configuration: configuration,
             onPointerEntered: { [weak self] in self?.onPointerEntered?() },
             onPointerExited: { [weak self] in self?.onPointerExited?() },
             pinnedWindows: pinnedWindows,
+            dropInsertionIndex: dropInsertionIndex,
             onActivateWindow: onActivateWindow,
             activationErrorMessage: activationErrorMessage,
             activationRequiresAccessibility: activationRequiresAccessibility,
@@ -102,7 +109,8 @@ final class DockPanel: NSPanel {
             onReorderWindows: onReorderWindows,
             onMovePanel: onMovePanel,
             onMoveDragStarted: onMoveDragStarted,
-            onResizePanel: onResizePanel
+            onResizePanel: onResizePanel,
+            onItemFramesChange: { [weak self] frames in self?.itemFrames = frames }
         )
     }
 
@@ -113,7 +121,13 @@ final class DockPanel: NSPanel {
     func insertionIndex(atScreenPoint point: NSPoint) -> Int? {
         let windowPoint = convertPoint(fromScreen: point)
         let localPoint = hostingView.convert(windowPoint, from: nil)
-        return hostingView.rootView.insertionIndex(at: localPoint)
+        guard !pinnedWindowIDs.isEmpty else { return 0 }
+        let frames = pinnedWindowIDs.compactMap { itemFrames[$0] }
+        guard frames.count == pinnedWindowIDs.count else { return nil }
+        let isBottomEdge = hostingView.panelConfiguration.edge == .bottom
+        let centers = frames.map { isBottomEdge ? $0.midX : $0.midY }
+        let coordinate = isBottomEdge ? localPoint.x : localPoint.y
+        return PinnedWindowOrder.insertionIndex(centers: centers, coordinate: coordinate)
     }
 
     override var canBecomeKey: Bool { false }
@@ -215,6 +229,7 @@ private struct DockPanelContent: View {
     let onPointerEntered: () -> Void
     let onPointerExited: () -> Void
     let pinnedWindows: [PinnedWindow]
+    let dropInsertionIndex: Int?
     let onActivateWindow: (PinnedWindow) -> Void
     let activationErrorMessage: String?
     let activationRequiresAccessibility: Bool
@@ -229,7 +244,10 @@ private struct DockPanelContent: View {
     let onMovePanel: (CGSize) -> Void
     let onMoveDragStarted: () -> Void
     let onResizePanel: (DockResizeHandle, CGSize) -> Void
+    let onItemFramesChange: ([UUID: CGRect]) -> Void
     @State private var draggedWindowID: UUID?
+    @State private var dragStartIndex: Int?
+    @State private var dragTranslation = CGSize.zero
     @State private var lastReorderTargetID: UUID?
     @State private var itemFrames: [UUID: CGRect] = [:]
 
@@ -267,7 +285,10 @@ private struct DockPanelContent: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .transaction { transaction in transaction.animation = nil }
-        .onPreferenceChange(DockItemFramePreferenceKey.self) { itemFrames = $0 }
+        .onPreferenceChange(DockItemFramePreferenceKey.self) {
+            itemFrames = $0
+            onItemFramesChange($0)
+        }
         .onHover { isInside in
             if isInside {
                 onPointerEntered()
@@ -277,17 +298,22 @@ private struct DockPanelContent: View {
             }
         }
         .coordinateSpace(name: "dockPanel")
-    }
-
-    func insertionIndex(at location: CGPoint) -> Int? {
-        guard !pinnedWindows.isEmpty else { return 0 }
-        let centers = pinnedWindows.compactMap { window -> CGFloat? in
-            guard let frame = itemFrames[window.id] else { return nil }
-            return configuration.edge == .bottom ? frame.midX : frame.midY
+        .overlay(alignment: .topLeading) {
+            if let dropInsertionIndex,
+               let rect = DockInsertionIndicatorGeometry.rect(
+                   forInsertionAt: dropInsertionIndex,
+                   itemFrames: pinnedWindows.compactMap { itemFrames[$0.id] },
+                   edge: configuration.edge,
+                   spacing: configuration.itemSpacing
+               ) {
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: rect.width, height: rect.height)
+                    .offset(x: rect.minX, y: rect.minY)
+                    .animation(.easeOut(duration: 0.12), value: dropInsertionIndex)
+                    .allowsHitTesting(false)
+            }
         }
-        guard centers.count == pinnedWindows.count else { return nil }
-        let coordinate = configuration.edge == .bottom ? location.x : location.y
-        return PinnedWindowOrder.insertionIndex(centers: centers, coordinate: coordinate)
     }
 
     @ViewBuilder
@@ -295,7 +321,7 @@ private struct DockPanelContent: View {
         if pinnedWindows.isEmpty {
             Image(systemName: "macwindow")
                 .font(.system(size: configuration.iconSize, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(dropInsertionIndex == nil ? Color.secondary : Color.accentColor)
             Text(t(.dockMini))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -320,10 +346,7 @@ private struct DockPanelContent: View {
                             .frame(height: 14)
                             .opacity(configuration.showsWindowTitles ? 1 : 0)
                     }
-                    .frame(
-                        width: configuration.edge == .bottom ? 84 : max(configuration.thickness - 20, 28),
-                        height: min(configuration.iconSize, max(configuration.thickness - 20, 20)) + 18
-                    )
+                    .frame(width: itemSize.width, height: itemSize.height)
                 }
                 .buttonStyle(.plain)
                 .disabled(window.availability != .available)
@@ -348,14 +371,28 @@ private struct DockPanelContent: View {
                 }
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 8, coordinateSpace: .named("dockPanel"))
-                        .onChanged { value in reorderDraggedWindow(window.id, at: value.location) }
+                        .onChanged { value in
+                            dragTranslation = value.translation
+                            reorderDraggedWindow(window.id, at: value.location)
+                        }
                         .onEnded { _ in
                             onDragEnded(window)
-                            draggedWindowID = nil
+                            withAnimation(.easeOut(duration: 0.12)) {
+                                draggedWindowID = nil
+                                dragStartIndex = nil
+                                dragTranslation = .zero
+                            }
                             lastReorderTargetID = nil
                         }
                 )
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
+                .offset(dragOffset(for: window.id))
+                .zIndex(draggedWindowID == window.id ? 1 : 0)
+                .transaction { transaction in
+                    if draggedWindowID == window.id {
+                        transaction.animation = nil
+                    }
+                }
                 if window.availability == .windowUnavailable {
                     Button(t(.tryAgain)) { onRetryWindow(window) }
                         .font(.caption2)
@@ -403,9 +440,34 @@ private struct DockPanelContent: View {
         return Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
     }
 
+    private var itemSize: CGSize {
+        CGSize(
+            width: configuration.edge == .bottom ? 84 : max(configuration.thickness - 20, 28),
+            height: min(configuration.iconSize, max(configuration.thickness - 20, 20)) + 18
+        )
+    }
+
+    private var itemStride: CGFloat {
+        (configuration.edge == .bottom ? itemSize.width : itemSize.height) + configuration.itemSpacing
+    }
+
+    /// Keeps the dragged item under the pointer while its layout slot moves with reordering.
+    private func dragOffset(for windowID: UUID) -> CGSize {
+        guard draggedWindowID == windowID,
+              let dragStartIndex,
+              let currentIndex = pinnedWindows.firstIndex(where: { $0.id == windowID })
+        else { return .zero }
+        let slotDisplacement = CGFloat(currentIndex - dragStartIndex) * itemStride
+        return CGSize(
+            width: dragTranslation.width - (configuration.edge == .bottom ? slotDisplacement : 0),
+            height: dragTranslation.height - (configuration.edge == .bottom ? 0 : slotDisplacement)
+        )
+    }
+
     private func reorderDraggedWindow(_ windowID: UUID, at location: CGPoint) {
         if draggedWindowID == nil {
             draggedWindowID = windowID
+            dragStartIndex = pinnedWindows.firstIndex(where: { $0.id == windowID })
         }
         guard draggedWindowID == windowID else { return }
         guard let targetWindowID = itemFrames.first(where: { $0.value.contains(location) })?.key else {

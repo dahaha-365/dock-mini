@@ -14,7 +14,8 @@ final class WindowDragMonitor: WindowDragMonitoring {
     private var isCurrent: ((WindowCandidate) -> Bool)?
     private var isDropTarget: ((CGPoint) -> Bool)?
     private var shouldIgnoreDragOrigin: ((CGPoint) -> Bool)?
-    private var onDragLocation: ((CGPoint) -> Void)?
+    private var onDragLocation: ((CGPoint, WindowCandidate?) -> Void)?
+    private var onDragEnded: (() -> Void)?
     private var dragSession = WindowDragSession()
 
     func start(
@@ -22,7 +23,8 @@ final class WindowDragMonitor: WindowDragMonitoring {
         isCurrent: @escaping (WindowCandidate) -> Bool,
         isDropTarget: @escaping (CGPoint) -> Bool,
         shouldIgnoreDragOrigin: @escaping (CGPoint) -> Bool,
-        onDragLocation: @escaping (CGPoint) -> Void,
+        onDragLocation: @escaping (CGPoint, WindowCandidate?) -> Void,
+        onDragEnded: @escaping () -> Void,
         onDrop: @escaping (WindowCandidate, CGPoint) -> WindowPinResult,
         onStatusChange: @escaping (DragMonitorStatus) -> Void
     ) -> Bool {
@@ -32,6 +34,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
         self.isDropTarget = isDropTarget
         self.shouldIgnoreDragOrigin = shouldIgnoreDragOrigin
         self.onDragLocation = onDragLocation
+        self.onDragEnded = onDragEnded
         self.onDrop = onDrop
         self.onStatusChange = onStatusChange
 
@@ -93,6 +96,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
         isDropTarget = nil
         shouldIgnoreDragOrigin = nil
         onDragLocation = nil
+        onDragEnded = nil
         dragSession.reset()
     }
 
@@ -109,6 +113,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
     private func handle(type: CGEventType, location: CGPoint) {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             dragSession.reset()
+            onDragEnded?()
             onStatusChange?(CGPreflightListenEventAccess() ? .eventTapDisabled : .inputMonitoringRequired)
             return
         }
@@ -125,11 +130,11 @@ final class WindowDragMonitor: WindowDragMonitoring {
         case .leftMouseDragged:
             dragSession.move(to: location)
             if dragSession.hasCrossedThreshold {
-                onDragLocation?(location)
+                onDragLocation?(location, dragSession.origin)
             }
         case .leftMouseUp:
             if dragSession.hasCrossedThreshold {
-                onDragLocation?(location)
+                onDragLocation?(location, dragSession.origin)
             }
             let isDropTarget = isDropTarget?(location) == true
             let result = dragSession.finish(
@@ -163,6 +168,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
             case nil:
                 break
             }
+            onDragEnded?()
         default:
             break
         }

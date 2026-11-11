@@ -6,6 +6,7 @@ import os
 @MainActor
 final class PermissionManager: PermissionManaging {
     private let logger = Logger(subsystem: "com.dockmini.app", category: "permissions")
+    var onSettingsOpenFailed: ((PrivacySettingsPane) -> Void)?
 
     func accessibilityAuthorized() -> Bool {
         AXIsProcessTrusted()
@@ -65,14 +66,16 @@ final class PermissionManager: PermissionManaging {
         )
         guard !urls.isEmpty else {
             logger.error("Unable to construct System Settings URLs")
+            onSettingsOpenFailed?(pane)
             return
         }
-        openSettingsURL(urls, at: 0)
+        openSettingsURL(urls, at: 0, pane: pane)
     }
 
-    private func openSettingsURL(_ urls: [URL], at index: Int) {
+    private func openSettingsURL(_ urls: [URL], at index: Int, pane: PrivacySettingsPane) {
         guard urls.indices.contains(index) else {
             logger.error("Unable to open System Settings or its privacy pane")
+            onSettingsOpenFailed?(pane)
             return
         }
         let configuration = NSWorkspace.OpenConfiguration()
@@ -82,7 +85,7 @@ final class PermissionManager: PermissionManaging {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.logger.error("System Settings URL failed: \(error.localizedDescription, privacy: .public)")
-                self.openSettingsURL(urls, at: index + 1)
+                self.openSettingsURL(urls, at: index + 1, pane: pane)
             }
         }
     }

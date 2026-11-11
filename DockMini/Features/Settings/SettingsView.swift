@@ -21,6 +21,28 @@ struct SettingsView: View {
                 }
             }
 
+            Section {
+                Toggle(t(.launchAtLogin), isOn: Binding(
+                    get: { environment.launchAtLoginState.isOn },
+                    set: { environment.setLaunchAtLoginEnabled($0) }
+                ))
+                if environment.launchAtLoginState == .requiresApproval {
+                    Text(t(.launchAtLoginApproval))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button(t(.openSettings)) {
+                        environment.openLoginItemsSettings()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                if environment.launchAtLoginFailed || environment.launchAtLoginState == .notFound {
+                    Text(t(.launchAtLoginFailed))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section(t(.position)) {
                 Picker(t(.dockEdge), selection: Binding(
                     get: { environment.configuration.edge },
@@ -158,6 +180,21 @@ struct SettingsView: View {
                     request: environment.requestScreenRecordingPermission,
                     openSettings: environment.openScreenRecordingSettings
                 )
+                if !(environment.isInputMonitoringAuthorized && environment.isAccessibilityAuthorized && environment.isScreenRecordingAuthorized) {
+                    Text(t(.restartForPermissions))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button(t(.restartDockMini)) {
+                        environment.restartDockMini()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                if let permissionPromptHint = environment.permissionPromptHint {
+                    Label(String(format: t(.promptNotShownHint), t(permissionPromptHint.labelKey)), systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Button(t(.refreshStatus)) {
                     environment.refreshPermissionStatusAndRetry()
                 }

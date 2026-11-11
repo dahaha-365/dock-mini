@@ -38,7 +38,8 @@ protocol WindowDragMonitoring {
         isCurrent: @escaping (WindowCandidate) -> Bool,
         isDropTarget: @escaping (CGPoint) -> Bool,
         shouldIgnoreDragOrigin: @escaping (CGPoint) -> Bool,
-        onDragLocation: @escaping (CGPoint) -> Void,
+        onDragLocation: @escaping (CGPoint, WindowCandidate?) -> Void,
+        onDragEnded: @escaping () -> Void,
         onDrop: @escaping (WindowCandidate, CGPoint) -> WindowPinResult,
         onStatusChange: @escaping (DragMonitorStatus) -> Void
     ) -> Bool
@@ -47,6 +48,7 @@ protocol WindowDragMonitoring {
 
 @MainActor
 protocol PermissionManaging {
+    var onSettingsOpenFailed: ((PrivacySettingsPane) -> Void)? { get set }
     func accessibilityAuthorized() -> Bool
     func requestAccessibilityAccess() -> Bool
     func openAccessibilitySettings()
