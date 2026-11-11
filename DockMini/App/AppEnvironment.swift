@@ -120,7 +120,7 @@ final class AppEnvironment: ObservableObject {
         }
         dockController.apply(configuration)
         dockController.updatePinnedWindows(pinnedWindows)
-        globalHotKey.onPress = { [weak self] in self?.addFrontmostWindow() }
+        globalHotKey.onPress = { [weak self] in self?.addFrontmostWindow(announcesSuccess: true) }
         globalHotKey.update(shortcut: configuration.pinShortcut)
     }
 
@@ -434,7 +434,7 @@ final class AppEnvironment: ObservableObject {
         dockController.updatePinnedWindows(pinnedWindows)
     }
 
-    func addFrontmostWindow() {
+    func addFrontmostWindow(announcesSuccess: Bool = false) {
         Task { @MainActor in
             guard permissionManager.accessibilityAuthorized() else {
                 activationErrorMessage = localized(.activeWindowAccessibilityRequired)
@@ -455,6 +455,8 @@ final class AppEnvironment: ObservableObject {
                 toast.show(localized(.alreadyPinned))
             } else if result == .stale {
                 toast.show(localized(.activeWindowChanged))
+            } else if result == .pinned, announcesSuccess {
+                toast.show(localized(.windowPinnedToast))
             }
         }
     }

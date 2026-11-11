@@ -78,11 +78,6 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: text(.showDockPanel), action: #selector(showDockPanel), keyEquivalent: "").configured(target: self))
-        let permissionsAreAuthorized = environment.isInputMonitoringAuthorized &&
-            environment.isAccessibilityAuthorized &&
-            environment.isScreenRecordingAuthorized
-        let permissionRetryTitle = text(.checkPermissionRetry) + (permissionsAreAuthorized ? "" : " ⚠️")
-        menu.addItem(NSMenuItem(title: permissionRetryTitle, action: #selector(checkPermissionAndRetry), keyEquivalent: "").configured(target: self))
         menu.addItem(NSMenuItem(title: text(.settings), action: #selector(showSettings), keyEquivalent: ",").configured(target: self))
         menu.addItem(NSMenuItem(title: text(.quit), action: #selector(quit), keyEquivalent: "q").configured(target: self))
     }
@@ -150,7 +145,6 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func addActiveWindow() { environment.addFrontmostWindow() }
     @objc private func showDockPanel() { environment.showDockPanel() }
-    @objc private func checkPermissionAndRetry() { environment.refreshPermissionStatusAndRetry() }
     @objc private func showSettings() { environment.showSettings() }
     @objc private func quit() { NSApp.terminate(nil) }
 }

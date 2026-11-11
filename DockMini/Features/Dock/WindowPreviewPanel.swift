@@ -7,6 +7,9 @@ final class WindowPreviewPanel: NSPanel {
 
     init() {
         hostingView = NSHostingView(rootView: WindowPreviewContent.placeholder())
+        // The panel's frame alone decides its size. Without this, the hosting view's content sizing can keep the
+        // window at its previous, larger size, leaving an empty area when the preview gets shorter.
+        hostingView.sizingOptions = []
         super.init(
             contentRect: CGRect(x: 0, y: 0, width: 340, height: 220),
             styleMask: [.borderless, .nonactivatingPanel],
