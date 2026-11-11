@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Fix the Dock panel frame not following the pointer while resizing; only icons were updating. The automatic-position guard now applies to drags only.
 - List windows that share an exact frame with an off-Space window (for example, several Finder windows) by choosing the on-screen one.
 - Show the choose-window and try-again actions as circular system-symbol buttons on the icon, with their text in the tooltip, so long translations no longer overflow.
 - Widen the resize band to 10 pt, matching the end bands, so the resize cursor is easier to reach. Icon hit areas still take priority on thin panels.

@@ -185,8 +185,9 @@ final class DockController: ObservableObject {
     }
 
     private func updateFrame(revealed: Bool, animate: Bool) {
-        // While the user drags or resizes the panel it follows the pointer; automatic reveal/hide must not move it.
-        guard moveStartFrame == nil, activeResizeHandle == nil else { return }
+        // While the user drags the panel, it follows the pointer; automatic reveal/hide must not move it.
+        // Resizing is the opposite: each step must update the frame, so only drags are guarded here.
+        guard moveStartFrame == nil else { return }
         guard let screen = currentDockScreen(), let panel else { return }
         targetScreen = screen
         let rect = DockPanelGeometry.frame(
