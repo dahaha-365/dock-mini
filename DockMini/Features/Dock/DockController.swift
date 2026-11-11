@@ -185,6 +185,8 @@ final class DockController: ObservableObject {
     }
 
     private func updateFrame(revealed: Bool, animate: Bool) {
+        // While the user drags or resizes the panel it follows the pointer; automatic reveal/hide must not move it.
+        guard moveStartFrame == nil, activeResizeHandle == nil else { return }
         guard let screen = currentDockScreen(), let panel else { return }
         targetScreen = screen
         let rect = DockPanelGeometry.frame(
@@ -202,6 +204,7 @@ final class DockController: ObservableObject {
         updateFrame(revealed: revealState.isRevealed, animate: false)
     }
 
+    /// Window moves that are not from a Dock Mini drag (for example, system moves) are settled after a short pause.
     private func panelMoved(to frame: CGRect) {
         panelMoveTask?.cancel()
         panelMoveTask = Task { @MainActor [weak self] in
@@ -210,33 +213,35 @@ final class DockController: ObservableObject {
             } catch {
                 return
             }
-            guard let self, self.isStarted,
-                  let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }) ?? self.panel?.screen
-            else { return }
-            self.targetScreen = screen
-            let edge = DockEdgeSnapResolver.edge(for: frame, in: screen.visibleFrame)
-            self.configuration.edge = edge
-            let movedConfiguration = DockEdgeSnapResolver.configuration(
-                from: frame,
-                existing: self.configuration,
-                edge: edge,
-                visibleFrame: screen.visibleFrame
-            )
-            self.configuration = movedConfiguration
-            let snapped = DockPanelGeometry.frame(
-                for: self.configuration,
-                in: screen.visibleFrame,
-                screenFrame: screen.frame,
-                revealed: self.revealState.isRevealed,
-                itemCount: self.pinnedWindows.count
-            )
-            guard abs(snapped.minX - frame.minX) > 1 || abs(snapped.minY - frame.minY) > 1 ||
-                    abs(snapped.width - frame.width) > 1 || abs(snapped.height - frame.height) > 1
-            else { return }
-            self.panel?.setDockFrame(snapped, animationDuration: self.configuration.animationDuration)
-            self.onConfigurationChange?(self.configuration)
-            self.updatePanelContent()
+            guard let self, self.moveStartFrame == nil else { return }
+            self.snapPanel(from: frame)
         }
+    }
+
+    /// Snaps the panel to the nearest edge from where it is released, animating from that frame. The configuration
+    /// changes together with the animation target, so the panel never jumps back to its previous edge first.
+    private func snapPanel(from frame: CGRect) {
+        guard isStarted,
+              let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }) ?? panel?.screen
+        else { return }
+        targetScreen = screen
+        let edge = DockEdgeSnapResolver.edge(for: frame, in: screen.visibleFrame)
+        configuration = DockEdgeSnapResolver.configuration(
+            from: frame,
+            existing: configuration,
+            edge: edge,
+            visibleFrame: screen.visibleFrame
+        )
+        let snapped = DockPanelGeometry.frame(
+            for: configuration,
+            in: screen.visibleFrame,
+            screenFrame: screen.frame,
+            revealed: revealState.isRevealed,
+            itemCount: pinnedWindows.count
+        )
+        panel?.setDockFrame(snapped, animationDuration: configuration.animationDuration)
+        onConfigurationChange?(configuration)
+        updatePanelContent()
     }
 
     private func movePanel(by translation: CGSize) {
@@ -244,7 +249,8 @@ final class DockController: ObservableObject {
         if translation == .zero {
             let finalFrame = panel.frame
             moveStartFrame = nil
-            panelMoved(to: finalFrame)
+            panelMoveTask?.cancel()
+            snapPanel(from: finalFrame)
             return
         }
         if moveStartFrame == nil {

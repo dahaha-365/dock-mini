@@ -582,7 +582,7 @@ private final class DockPanelResizeView: NSView {
         if let tracking { removeTrackingArea(tracking) }
         tracking = NSTrackingArea(
             rect: .zero,
-            options: [.cursorUpdate, .mouseMoved, .activeAlways, .inVisibleRect],
+            options: [.cursorUpdate, .mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
             owner: self
         )
         if let tracking { addTrackingArea(tracking) }
@@ -608,6 +608,15 @@ private final class DockPanelResizeView: NSView {
 
     override func cursorUpdate(with event: NSEvent) {
         updateCursor(at: convert(event.locationInWindow, from: nil))
+    }
+
+    // Non-activating panels do not always receive cursorUpdate, so the cursor is also set on enter and reset on exit.
+    override func mouseEntered(with event: NSEvent) {
+        updateCursor(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if activeHandle == nil { NSCursor.arrow.set() }
     }
 
     override func mouseMoved(with event: NSEvent) {

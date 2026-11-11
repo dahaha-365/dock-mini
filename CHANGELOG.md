@@ -4,6 +4,8 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Show the resize cursor when the pointer enters a resize band, and restore the arrow when it leaves.
+- Snap the Dock panel from its release position to the new edge in one animation: automatic reveal and hide no longer move a panel that is being dragged, and the edge and configuration change together with the animation target.
 - Narrow the resize zone to a 6 pt band on the panel's outer edges and shrink each icon's hit area to a tight square, leaving the blank panel area draggable. A hovered item claims its whole cell so its hover actions stay clickable.
 - Restore the selection highlight on menu-bar pinned rows by keeping their custom-view items enabled, which lets the menu report highlights, and show the remove button while highlighted.
 - Close the menu before the choose-window dialog opens and activate Dock Mini so the dialog is not hidden behind the menu.
