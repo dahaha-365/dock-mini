@@ -146,6 +146,7 @@ final class AppEnvironment: ObservableObject {
         pinningWasRequested = true
         refreshPermissionStatuses()
         startWindowPinning()
+        autoReattachUnambiguousSavedWindows()
     }
 
     func startWindowPinning() {
@@ -203,6 +204,7 @@ final class AppEnvironment: ObservableObject {
                 self?.handleWindowLifecycle(event)
             }
         }
+        autoReattachUnambiguousSavedWindows()
     }
 
     func refreshWindowPinningPermission() {
@@ -424,6 +426,38 @@ final class AppEnvironment: ObservableObject {
         pinnedWindows = []
         dockController.updatePinnedWindows(pinnedWindows)
         updatePersistenceState()
+    }
+
+    /// Binds restored entries automatically only when their app has exactly one eligible window.
+    /// Multiple candidates stay unresolved so the user chooses; titles are never used for matching.
+    func autoReattachUnambiguousSavedWindows() {
+        guard pinnedWindows.contains(where: { $0.availability == .needsReattachment }) else { return }
+        Task { @MainActor in
+            guard let candidates = try? await windowDiscovery.allSessionWindowCandidates() else { return }
+            var didReattach = false
+            for savedWindow in pinnedWindows where savedWindow.availability == .needsReattachment {
+                let savedItem = PersistedPinnedWindow(window: savedWindow)
+                let eligible = WindowReattachmentResolver.candidates(for: savedItem, among: candidates)
+                guard eligible.count == 1,
+                      let candidate = eligible.first,
+                      WindowReattachmentResolver.canReattach(candidate, to: savedItem, among: candidates),
+                      windowDiscovery.isCurrent(candidate),
+                      !pinnedWindows.contains(where: {
+                          $0.id != savedWindow.id &&
+                              $0.runtimeWindowID == candidate.windowID &&
+                              $0.processIdentifier == candidate.processIdentifier &&
+                              $0.bundleIdentifier == candidate.bundleIdentifier
+                      }),
+                      let index = pinnedWindows.firstIndex(where: { $0.id == savedWindow.id })
+                else { continue }
+                pinnedWindows[index].reattach(to: candidate)
+                didReattach = true
+            }
+            guard didReattach else { return }
+            syncPinnedPersistence()
+            updatePersistenceState()
+            dockController.updatePinnedWindows(pinnedWindows)
+        }
     }
 
     func beginReattachment(id: UUID) {
@@ -659,6 +693,7 @@ final class AppEnvironment: ObservableObject {
         }
         dockController.updatePinnedWindows(pinnedWindows)
         updatePersistenceState()
+        autoReattachUnambiguousSavedWindows()
     }
 
     private func syncPinnedPersistence() {

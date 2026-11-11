@@ -4,6 +4,9 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Show a red close button at the top-left of a pinned item on hover instead of text remove buttons.
+- Grow the Dock panel along its edge when pinned items do not fit, keep edge clearance at the maximum length, and scroll the items beyond that.
+- Bind restored saved windows automatically when their application has exactly one eligible window; ambiguous cases still require a choice. Menu-bar rows now show the unresolved or unavailable state.
 - Default the Settings window height to 66% of the screen height (minimum 420 points).
 - Group Settings into General, Dock Layout, Preview, Auto-Hide, Window Pinning, Permissions, and Saved Windows.
 - Default the interface language to the best match for the system language, with English (US) as the fallback; the language list shows the system match first, then English (US).

@@ -193,7 +193,8 @@ final class DockController: ObservableObject {
             for: configuration,
             in: screen.visibleFrame,
             screenFrame: screen.frame,
-            revealed: revealed
+            revealed: revealed,
+            itemCount: pinnedWindows.count
         )
         let duration = animate ? configuration.animationDuration : 0
         panel.setDockFrame(rect, animationDuration: duration)
@@ -228,7 +229,8 @@ final class DockController: ObservableObject {
                 for: self.configuration,
                 in: screen.visibleFrame,
                 screenFrame: screen.frame,
-                revealed: self.revealState.isRevealed
+                revealed: self.revealState.isRevealed,
+                itemCount: self.pinnedWindows.count
             )
             guard abs(snapped.minX - frame.minX) > 1 || abs(snapped.minY - frame.minY) > 1 ||
                     abs(snapped.width - frame.width) > 1 || abs(snapped.height - frame.height) > 1
@@ -285,7 +287,7 @@ final class DockController: ObservableObject {
             lastResizeTranslation = .zero
             resizeStartConfiguration = configuration
             if let screen = currentDockScreen() {
-                resizeStartFrame = DockPanelGeometry.frame(for: configuration, in: screen.visibleFrame)
+                resizeStartFrame = DockPanelGeometry.frame(for: configuration, in: screen.visibleFrame, itemCount: pinnedWindows.count)
             }
         }
         lastResizeTranslation.width += translation.width
@@ -293,7 +295,7 @@ final class DockController: ObservableObject {
         let delta = lastResizeTranslation
         guard let screen = currentDockScreen() else { return }
         var updated = resizeStartConfiguration ?? configuration
-        let previousFrame = resizeStartFrame ?? DockPanelGeometry.frame(for: configuration, in: screen.visibleFrame)
+        let previousFrame = resizeStartFrame ?? DockPanelGeometry.frame(for: configuration, in: screen.visibleFrame, itemCount: pinnedWindows.count)
         let resizeMode = DockResizeResolver.mode(for: handle, edge: updated.edge)
         switch updated.edge {
         case .left:
@@ -408,7 +410,8 @@ final class DockController: ObservableObject {
             for: configuration,
             in: screen.visibleFrame,
             screenFrame: screen.frame,
-            revealed: revealState.isRevealed
+            revealed: revealState.isRevealed,
+            itemCount: pinnedWindows.count
         )
         panel.setDockFrame(rect)
         panel.orderFrontRegardless()
@@ -456,6 +459,7 @@ final class DockController: ObservableObject {
     }
 
     func updatePinnedWindows(_ windows: [PinnedWindow]) {
+        let itemCountChanged = windows.count != pinnedWindows.count
         pinnedWindows = windows
         let activeIDs = Set(windows.map(\.id))
         pinnedSnapshots = pinnedSnapshots.filter { activeIDs.contains($0.key) }
@@ -466,6 +470,9 @@ final class DockController: ObservableObject {
         }
         if activeResizeHandle == nil {
             updatePanelContent()
+            if itemCountChanged {
+                updateFrame(revealed: revealState.isRevealed, animate: true)
+            }
         }
     }
 

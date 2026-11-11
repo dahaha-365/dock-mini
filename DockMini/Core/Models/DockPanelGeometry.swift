@@ -5,21 +5,32 @@ enum DockPanelGeometry {
         edge
     }
 
+    /// The configured length grows to fit the pinned items, but never past the visible edge minus clearance.
+    static func panelLength(for configuration: DockConfiguration, itemCount: Int, visibleFrame: CGRect) -> CGFloat {
+        let visibleLength = configuration.edge == .bottom ? visibleFrame.width : visibleFrame.height
+        let maximum = max(visibleLength - 2 * DockEdgeSnapResolver.edgeClearance, 0)
+        let required = DockItemLayout.requiredLength(itemCount: itemCount, for: configuration)
+        guard required > configuration.dockLength else { return configuration.dockLength }
+        return min(required, maximum)
+    }
+
     static func frame(
         for configuration: DockConfiguration,
         in visibleFrame: CGRect,
         screenFrame: CGRect? = nil,
-        revealed: Bool = true
+        revealed: Bool = true,
+        itemCount: Int = 0
     ) -> CGRect {
         let configuration = configuration.validated()
         let screenFrame = screenFrame ?? visibleFrame
         let length: CGFloat
         let thickness: CGFloat
         let rect: CGRect
+        let panelLength = panelLength(for: configuration, itemCount: itemCount, visibleFrame: visibleFrame)
 
         switch configuration.edge {
         case .left:
-            length = min(configuration.dockLength, visibleFrame.height)
+            length = min(panelLength, visibleFrame.height)
             thickness = min(configuration.thickness, visibleFrame.width)
             let clearance = min(DockEdgeSnapResolver.edgeClearance, max((visibleFrame.height - length) / 2, 0))
             rect = CGRect(
@@ -29,7 +40,7 @@ enum DockPanelGeometry {
                 height: length
             )
         case .right:
-            length = min(configuration.dockLength, visibleFrame.height)
+            length = min(panelLength, visibleFrame.height)
             thickness = min(configuration.thickness, visibleFrame.width)
             let clearance = min(DockEdgeSnapResolver.edgeClearance, max((visibleFrame.height - length) / 2, 0))
             rect = CGRect(
@@ -39,7 +50,7 @@ enum DockPanelGeometry {
                 height: length
             )
         case .bottom:
-            length = min(configuration.dockLength, visibleFrame.width)
+            length = min(panelLength, visibleFrame.width)
             thickness = min(configuration.thickness, visibleFrame.height)
             let clearance = min(DockEdgeSnapResolver.edgeClearance, max((visibleFrame.width - length) / 2, 0))
             rect = CGRect(

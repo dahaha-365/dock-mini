@@ -84,9 +84,12 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
 
     private func pinnedWindowItem(_ window: PinnedWindow) -> NSMenuItem {
         let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        let windowTitle = window.title ?? window.displayLabel
+        let statusText = statusText(for: window)
         item.view = PinnedWindowMenuRow(
             window: window,
-            title: window.title ?? window.displayLabel,
+            title: statusText.map { "\(windowTitle) — \($0)" } ?? windowTitle,
+            isAvailable: window.availability == .available,
             image: applicationIcon(for: window),
             removeTitle: text(.removeFromDock),
             onActivate: { [weak self] in self?.activate(window) },
@@ -96,6 +99,15 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
             }
         )
         return item
+    }
+
+    private func statusText(for window: PinnedWindow) -> String? {
+        switch window.availability {
+        case .available: nil
+        case .needsReattachment: text(.chooseWindow)
+        case .ownerTerminated: text(.appClosed)
+        case .windowUnavailable: text(.unavailableWindow)
+        }
     }
 
     private func applicationIcon(for window: PinnedWindow) -> NSImage {
@@ -150,7 +162,7 @@ private final class PinnedWindowMenuRow: NSView {
     private let removeButton = NSButton()
     private let highlightView = NSVisualEffectView()
 
-    init(window: PinnedWindow, title: String, image: NSImage, removeTitle: String, onActivate: @escaping () -> Void, onRemove: @escaping () -> Void) {
+    init(window: PinnedWindow, title: String, isAvailable: Bool, image: NSImage, removeTitle: String, onActivate: @escaping () -> Void, onRemove: @escaping () -> Void) {
         activate = onActivate
         remove = onRemove
         self.title = title
@@ -179,7 +191,7 @@ private final class PinnedWindowMenuRow: NSView {
         rowButton.imageScaling = .scaleProportionallyDown
         rowButton.attributedTitle = NSAttributedString(
             string: title,
-            attributes: [.foregroundColor: NSColor.labelColor]
+            attributes: [.foregroundColor: isAvailable ? NSColor.labelColor : NSColor.secondaryLabelColor]
         )
         rowButton.alignment = .left
         rowButton.font = .menuFont(ofSize: 0)

@@ -41,7 +41,7 @@ P3 implements on-demand ScreenCaptureKit previews, unique `(windowID, PID)` targ
 
 ## P5 implementation: opt-in saved window entries
 
-**Source implemented; physical-device verification pending.** The implementation keeps persistence disabled by default and stores only UUID, bundle identifier, display label and creation date in a versioned local state. Relaunched entries require explicit user-assisted selection and runtime revalidation; title-based automatic matching is not used. Legacy records are migrated without titles. Settings provides disable/clear controls and consent-gated diagnostics containing OS/app versions and state counts only. No runtime IDs, process handles, AX elements, bounds or capture frames are persisted. See `docs/adr/008-opt-in-saved-window-entries.md` and `docs/manual-tests/p5-saved-windows.md`.
+**Source implemented; physical-device verification pending.** The implementation keeps persistence disabled by default and stores only UUID, bundle identifier, display label and creation date in a versioned local state. Relaunched entries bind automatically only when their application has exactly one eligible window, otherwise they require user-assisted selection; both paths use runtime revalidation, and title-based matching is not used. Legacy records are migrated without titles. Settings provides disable/clear controls and consent-gated diagnostics containing OS/app versions and state counts only. No runtime IDs, process handles, AX elements, bounds or capture frames are persisted. See `docs/adr/008-opt-in-saved-window-entries.md` and `docs/manual-tests/p5-saved-windows.md`.
 
 ### P5 acceptance gate
 

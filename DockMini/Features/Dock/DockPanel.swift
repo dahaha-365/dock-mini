@@ -250,17 +250,29 @@ private struct DockPanelContent: View {
     @State private var dragTranslation = CGSize.zero
     @State private var lastReorderTargetID: UUID?
     @State private var itemFrames: [UUID: CGRect] = [:]
+    @State private var hoveredWindowID: UUID?
 
     private func t(_ key: DockStrings.Key) -> String {
         DockStrings.text(key, language: configuration.language)
     }
 
     var body: some View {
-        Group {
-            if configuration.edge == .bottom {
-                HStack(spacing: configuration.itemSpacing) { content }
-            } else {
-                VStack(spacing: configuration.itemSpacing) { content }
+        GeometryReader { proxy in
+            let isBottomEdge = configuration.edge == .bottom
+            ScrollView(isBottomEdge ? Axis.Set.horizontal : Axis.Set.vertical, showsIndicators: true) {
+                Group {
+                    if isBottomEdge {
+                        HStack(spacing: configuration.itemSpacing) { content }
+                    } else {
+                        VStack(spacing: configuration.itemSpacing) { content }
+                    }
+                }
+                .frame(
+                    minWidth: isBottomEdge ? proxy.size.width : nil,
+                    minHeight: isBottomEdge ? nil : proxy.size.height,
+                    alignment: .center
+                )
+                .animation(.easeInOut(duration: configuration.animationDuration), value: pinnedWindows.map(\.id))
             }
         }
         .frame(
@@ -268,7 +280,6 @@ private struct DockPanelContent: View {
             maxHeight: .infinity,
             alignment: .center
         )
-        .animation(.easeInOut(duration: configuration.animationDuration), value: pinnedWindows.map(\.id))
         .padding(10)
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .background {
@@ -356,8 +367,12 @@ private struct DockPanelContent: View {
                 }
                 .onHover { isInside in
                     if isInside {
+                        hoveredWindowID = window.id
                         onPreviewEntered(window)
                     } else {
+                        if hoveredWindowID == window.id {
+                            hoveredWindowID = nil
+                        }
                         onPreviewExited()
                     }
                 }
@@ -367,6 +382,21 @@ private struct DockPanelContent: View {
                             key: DockItemFramePreferenceKey.self,
                             value: [window.id: geometry.frame(in: .named("dockPanel"))]
                         )
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if hoveredWindowID == window.id {
+                        Button {
+                            onRemoveWindow(window)
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, .red)
+                                .font(.system(size: 14))
+                        }
+                        .buttonStyle(.plain)
+                        .help(t(.removeFromDock))
+                        .accessibilityLabel(t(.removeFromDock))
                     }
                 }
                 .simultaneousGesture(
@@ -402,15 +432,9 @@ private struct DockPanelContent: View {
                     Text(t(.appClosed))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Button(t(.remove)) { onRemoveWindow(window) }
-                        .font(.caption2)
-                        .buttonStyle(.borderless)
                 }
                 if window.availability == .needsReattachment {
                     Button(t(.chooseWindow)) { onRetryWindow(window) }
-                        .font(.caption2)
-                        .buttonStyle(.borderless)
-                    Button(t(.remove)) { onRemoveWindow(window) }
                         .font(.caption2)
                         .buttonStyle(.borderless)
                 }
@@ -441,14 +465,11 @@ private struct DockPanelContent: View {
     }
 
     private var itemSize: CGSize {
-        CGSize(
-            width: configuration.edge == .bottom ? 84 : max(configuration.thickness - 20, 28),
-            height: min(configuration.iconSize, max(configuration.thickness - 20, 20)) + 18
-        )
+        DockItemLayout.size(for: configuration)
     }
 
     private var itemStride: CGFloat {
-        (configuration.edge == .bottom ? itemSize.width : itemSize.height) + configuration.itemSpacing
+        DockItemLayout.stride(for: configuration)
     }
 
     /// Keeps the dragged item under the pointer while its layout slot moves with reordering.

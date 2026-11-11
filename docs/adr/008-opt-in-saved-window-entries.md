@@ -21,3 +21,7 @@ Keep pin persistence off by default. When enabled, store a schema-versioned list
 ## Consequences
 
 Saved entries cannot be used until explicitly reattached after launch. Users with multiple windows must choose the correct one each time; unsupported or ambiguous candidates remain unresolved. Physical macOS verification is required for cross-process candidate enumeration and selection UX. Persistence adds no new OS permission.
+
+## Amendment (2026-11-11)
+
+Restored entries bind automatically when their application currently exposes exactly one eligible window that passes the same runtime revalidation as manual selection (current window, unique runtime tuple, no duplicate pin). Titles are still never used for matching. When an application has zero or multiple eligible windows, the entry remains unresolved until the user chooses a window. Automatic binding runs at startup and on workspace activity; it adds no persisted data and no new permission.
