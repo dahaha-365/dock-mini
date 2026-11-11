@@ -4,6 +4,8 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Restyle menu-bar pinned rows as native menu items: 22 pt rows, system selection colors, secondary status text, and an SF Symbol remove button shown only while highlighted.
+- Reserve the title capsule's height below the last item on vertical Dock panels so the content is visually balanced.
 - Check pinned windows every two seconds and remove items whose app has quit or whose window has been gone for two consecutive checks, animating them out of the panel.
 - Remove the root transaction override in the Dock panel so item removal and reordering animations play.
 - Fix Accessibility window frames being converted as AppKit coordinates when matching windows, which broke menu-bar pinning and position restore for apps such as Chrome whose titles are hidden from CoreGraphics.

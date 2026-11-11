@@ -288,6 +288,7 @@ private struct DockPanelContent: View {
                     }
                 }
                 .padding(isBottomEdge ? .horizontal : .vertical, DockItemLayout.edgePadding)
+                .padding(.bottom, DockItemLayout.trailingTitleBand(for: configuration))
                 // Both minimums are needed: a ScrollView places smaller content at its top-leading corner on the cross axis.
                 .frame(
                     minWidth: proxy.size.width,

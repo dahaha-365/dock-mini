@@ -87,9 +87,8 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
         let windowTitle = window.title ?? window.displayLabel
         let statusText = statusText(for: window)
         item.view = PinnedWindowMenuRow(
-            window: window,
-            title: statusText.map { "\(windowTitle) — \($0)" } ?? windowTitle,
-            isAvailable: window.availability == .available,
+            title: windowTitle,
+            status: statusText,
             image: applicationIcon(for: window),
             removeTitle: text(.removeFromDock),
             onActivate: { [weak self] in self?.activate(window) },
@@ -153,63 +152,53 @@ private extension NSMenuItem {
     }
 }
 
-@MainActor
+/// A native-style menu item: 22 pt row, leading icon, title, secondary status text, and a remove
+/// button that appears only while the row is highlighted, as in system menus.
 private final class PinnedWindowMenuRow: NSView {
+    private static let rowHeight: CGFloat = 22
+    private static let rowWidth: CGFloat = 300
+
     private let activate: () -> Void
     private let remove: () -> Void
     private let title: String
+    private let status: String?
     private let rowButton = NSButton()
     private let removeButton = NSButton()
-    private let highlightView = NSVisualEffectView()
+    private let highlightView = NSView()
+    private var isHighlighted = false
 
-    init(window: PinnedWindow, title: String, isAvailable: Bool, image: NSImage, removeTitle: String, onActivate: @escaping () -> Void, onRemove: @escaping () -> Void) {
+    init(title: String, status: String?, image: NSImage, removeTitle: String, onActivate: @escaping () -> Void, onRemove: @escaping () -> Void) {
         activate = onActivate
         remove = onRemove
         self.title = title
-        super.init(frame: NSRect(x: 0, y: 0, width: 340, height: 34))
-        highlightView.material = .selection
-        highlightView.blendingMode = .withinWindow
-        highlightView.state = .active
-        highlightView.isHidden = true
-        highlightView.wantsLayer = true
-        highlightView.layer?.cornerRadius = 5
-        highlightView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(highlightView, positioned: .below, relativeTo: nil)
-        NSLayoutConstraint.activate([
-            highlightView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            highlightView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            highlightView.topAnchor.constraint(equalTo: topAnchor),
-            highlightView.bottomAnchor.constraint(equalTo: bottomAnchor)
-        ])
+        self.status = status
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.rowWidth, height: Self.rowHeight))
 
-        rowButton.frame = NSRect(x: 0, y: 0, width: 340, height: 34)
-        rowButton.isBordered = false
+        highlightView.wantsLayer = true
+        highlightView.layer?.cornerRadius = 4
+        highlightView.isHidden = true
+        highlightView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(highlightView)
+
         let rowIcon = image.copy() as? NSImage ?? image
         rowIcon.size = NSSize(width: 16, height: 16)
         rowButton.image = rowIcon
         rowButton.imagePosition = .imageLeading
-        rowButton.imageScaling = .scaleProportionallyDown
-        rowButton.attributedTitle = NSAttributedString(
-            string: title,
-            attributes: [.foregroundColor: isAvailable ? NSColor.labelColor : NSColor.secondaryLabelColor]
-        )
+        rowButton.imageHugsTitle = true
+        rowButton.isBordered = false
         rowButton.alignment = .left
-        rowButton.font = .menuFont(ofSize: 0)
+        rowButton.setButtonType(.momentaryChange)
         rowButton.target = self
         rowButton.action = #selector(activateWindow)
-        rowButton.setButtonType(.momentaryChange)
-        rowButton.imageHugsTitle = true
-        rowButton.contentTintColor = nil
         rowButton.toolTip = title
         rowButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(rowButton)
 
-        removeButton.frame = NSRect(x: 304, y: 4, width: 26, height: 26)
+        let removeImage = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: removeTitle)
+        removeButton.image = removeImage?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .regular))
         removeButton.isBordered = false
-        removeButton.bezelStyle = .regularSquare
-        removeButton.title = "❌"
-        removeButton.font = .systemFont(ofSize: 13)
-        removeButton.image = nil
+        removeButton.imagePosition = .imageOnly
+        removeButton.isHidden = true
         removeButton.toolTip = removeTitle
         removeButton.setAccessibilityLabel(removeTitle)
         removeButton.target = self
@@ -218,27 +207,56 @@ private final class PinnedWindowMenuRow: NSView {
         addSubview(removeButton)
 
         NSLayoutConstraint.activate([
-            rowButton.leadingAnchor.constraint(equalTo: leadingAnchor),
-            rowButton.trailingAnchor.constraint(equalTo: removeButton.leadingAnchor, constant: -2),
-            rowButton.topAnchor.constraint(equalTo: topAnchor),
-            rowButton.bottomAnchor.constraint(equalTo: bottomAnchor),
-            removeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            highlightView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 5),
+            highlightView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -5),
+            highlightView.topAnchor.constraint(equalTo: topAnchor),
+            highlightView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            rowButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            rowButton.trailingAnchor.constraint(lessThanOrEqualTo: removeButton.leadingAnchor, constant: -4),
+            rowButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            removeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             removeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            removeButton.widthAnchor.constraint(equalToConstant: 26),
-            removeButton.heightAnchor.constraint(equalToConstant: 26)
+            removeButton.widthAnchor.constraint(equalToConstant: 16),
+            removeButton.heightAnchor.constraint(equalToConstant: 16)
         ])
+        renderTitle()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    func setHighlighted(_ isHighlighted: Bool) {
-        guard highlightView.isHidden != !isHighlighted else { return }
-        highlightView.isHidden = !isHighlighted
-        rowButton.attributedTitle = NSAttributedString(
-            string: title,
-            attributes: [.foregroundColor: isHighlighted ? NSColor.selectedMenuItemTextColor : NSColor.labelColor]
-        )
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: Self.rowWidth, height: Self.rowHeight)
+    }
+
+    func setHighlighted(_ highlighted: Bool) {
+        guard isHighlighted != highlighted else { return }
+        isHighlighted = highlighted
+        highlightView.isHidden = !highlighted
+        removeButton.isHidden = !highlighted
+        if highlighted {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                highlightView.layer?.backgroundColor = NSColor.selectedContentBackgroundColor.cgColor
+            }
+        }
+        renderTitle()
+    }
+
+    private func renderTitle() {
+        let primary: NSColor = isHighlighted ? .selectedMenuItemTextColor : .labelColor
+        let secondary: NSColor = isHighlighted ? .selectedMenuItemTextColor : .secondaryLabelColor
+        let text = NSMutableAttributedString(string: title, attributes: [
+            .foregroundColor: status == nil ? primary : secondary,
+            .font: NSFont.menuFont(ofSize: 0)
+        ])
+        if let status {
+            text.append(NSAttributedString(string: "  " + status, attributes: [
+                .foregroundColor: secondary,
+                .font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize)
+            ]))
+        }
+        rowButton.attributedTitle = text
+        removeButton.contentTintColor = isHighlighted ? .selectedMenuItemTextColor : .tertiaryLabelColor
     }
 
     @objc private func activateWindow() { activate() }

@@ -74,4 +74,12 @@ final class TitleMarqueeTests: XCTestCase {
         XCTAssertEqual(DockItemLayout.resizeInset(for: thick), (68 - (42 + 16)) / 2, accuracy: 0.01)
         XCTAssertEqual(DockItemLayout.resizeInset(for: thin), 2, accuracy: 0.01)
     }
+
+    func testVerticalDockReservesTitleBandBelowLastItem() {
+        let vertical = DockConfiguration(edge: .left, dockLength: 360, thickness: 68, itemSpacing: 8)
+        let bottom = DockConfiguration(edge: .bottom, dockLength: 360, thickness: 68, itemSpacing: 8)
+
+        XCTAssertEqual(DockItemLayout.requiredLength(itemCount: 0, for: vertical), 20 + DockItemLayout.titleBandHeight)
+        XCTAssertEqual(DockItemLayout.requiredLength(itemCount: 0, for: bottom), 20)
+    }
 }

@@ -2,6 +2,13 @@ import CoreGraphics
 
 enum DockItemLayout {
     static let edgePadding: CGFloat = 10
+    /// Height of the hover title capsule. On a vertical dock it hangs below the last icon, so the panel reserves it.
+    static let titleBandHeight: CGFloat = 16
+
+    /// Extra space at the end of a vertical dock, below the last item, that holds its hover title.
+    static func trailingTitleBand(for configuration: DockConfiguration) -> CGFloat {
+        configuration.edge == .bottom ? 0 : titleBandHeight
+    }
     /// Space above the icon that keeps the hover close badge inside the item frame.
     static let badgeInset: CGFloat = 8
     /// Extra hit width beyond the icon, so the icon is easy to hit without claiming the whole cell.
@@ -40,9 +47,10 @@ enum DockItemLayout {
 
     /// Length along the dock's axis needed to show every item with edge padding on both ends.
     static func requiredLength(itemCount: Int, for configuration: DockConfiguration) -> CGFloat {
-        guard itemCount > 0 else { return 2 * edgePadding }
+        let titleBand = trailingTitleBand(for: configuration)
+        guard itemCount > 0 else { return 2 * edgePadding + titleBand }
         let itemLength = length(of: size(for: configuration), for: configuration)
-        return 2 * edgePadding
+        return 2 * edgePadding + titleBand
             + CGFloat(itemCount) * itemLength
             + CGFloat(itemCount - 1) * configuration.itemSpacing
     }
