@@ -16,7 +16,7 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertTrue(configuration.autoHide)
         XCTAssertTrue(configuration.showsWindowTitles)
         XCTAssertEqual(configuration.previewMode, .pinnedSnapshot)
-        XCTAssertEqual(configuration.language, .englishUS)
+        XCTAssertEqual(configuration.language, DockLanguageMatcher.systemMatch)
         XCTAssertTrue(configuration.automaticallySizesPreviewHeight)
         XCTAssertEqual(configuration.pinShortcut, .defaultValue)
         XCTAssertEqual(configuration.pinShortcut.displayName, "⌃⌘P")
@@ -52,7 +52,7 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertEqual(configuration.previewMode, .pinnedSnapshot)
         XCTAssertEqual(configuration.previewPanelWidth, 360)
         XCTAssertEqual(configuration.edgePosition, 0.5)
-        XCTAssertEqual(configuration.language, .englishUS)
+        XCTAssertEqual(configuration.language, DockLanguageMatcher.systemMatch)
         XCTAssertEqual(configuration.pinShortcut, .defaultValue)
         XCTAssertTrue(configuration.automaticallySizesPreviewHeight)
     }

@@ -12,8 +12,14 @@ final class SettingsWindowController: NSWindowController {
 
     init(environment: AppEnvironment) {
         self.environment = environment
+        let screenHeight = NSScreen.main?.frame.height ?? 900
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 760),
+            contentRect: NSRect(
+                x: 0,
+                y: 0,
+                width: 560,
+                height: SettingsWindowSizing.defaultContentHeight(forScreenHeight: screenHeight)
+            ),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false

@@ -4,6 +4,9 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Default the Settings window height to 66% of the screen height (minimum 420 points).
+- Group Settings into General, Dock Layout, Preview, Auto-Hide, Window Pinning, Permissions, and Saved Windows.
+- Default the interface language to the best match for the system language, with English (US) as the fallback; the language list shows the system match first, then English (US).
 - Fix dropping a window into the Dock panel always appending it: the panel now computes the insertion index from its own item frames.
 - Make a pinned item follow the pointer while it is dragged to reorder, while the other items animate into place.
 - Add an Open at Login setting backed by `SMAppService.mainApp`, with approval and failure guidance, and a Restart Dock Mini action in Settings for permissions that only take effect after relaunch.

@@ -49,7 +49,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
         automaticallySizesPreviewHeight: Bool = true,
         previewPanelHeight: Double = 360,
         edgePosition: Double = 0.5,
-        language: DockLanguage = .englishUS,
+        language: DockLanguage = DockLanguageMatcher.systemMatch,
         pinShortcut: PinShortcut = .defaultValue
     ) {
         self.edge = edge
@@ -117,7 +117,7 @@ struct DockConfiguration: Codable, Equatable, Sendable {
             automaticallySizesPreviewHeight: try values.decodeIfPresent(Bool.self, forKey: .automaticallySizesPreviewHeight) ?? true,
             previewPanelHeight: try values.decodeIfPresent(Double.self, forKey: .previewPanelHeight) ?? 360,
             edgePosition: try values.decodeIfPresent(Double.self, forKey: .edgePosition) ?? 0.5,
-            language: try values.decodeIfPresent(DockLanguage.self, forKey: .language) ?? .englishUS,
+            language: try values.decodeIfPresent(DockLanguage.self, forKey: .language) ?? DockLanguageMatcher.systemMatch,
             pinShortcut: try values.decodeIfPresent(PinShortcut.self, forKey: .pinShortcut) ?? .defaultValue
         )
     }

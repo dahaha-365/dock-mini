@@ -151,6 +151,11 @@ enum DockStrings {
         case launchAtLoginFailed
         case restartForPermissions
         case restartDockMini
+        case generalSection
+        case dockLayoutSection
+        case previewSection
+        case autoHideSection
+        case permissionsSection
     }
 
     private static let translations: [DockLanguage: [Key: String]] = [
@@ -221,6 +226,8 @@ enum DockStrings {
 
     private static let supplementalTranslations: [DockLanguage: [Key: String]] = [
         .englishUS: [
+            .generalSection: "General", .dockLayoutSection: "Dock Layout", .previewSection: "Preview",
+            .autoHideSection: "Auto-Hide", .permissionsSection: "Permissions",
             .launchAtLogin: "Open at Login",
             .launchAtLoginApproval: "Allow Dock Mini in System Settings > General > Login Items to finish enabling this.",
             .launchAtLoginFailed: "Couldn’t change the login setting. Move Dock Mini to Applications and try again.",
@@ -257,6 +264,8 @@ enum DockStrings {
             .untitled: "Untitled", .windowNumber: "Window %d", .restoreSelectedWindow: "Restore Selected Window"
         ],
         .simplifiedChinese: [
+            .generalSection: "通用", .dockLayoutSection: "Dock 布局", .previewSection: "预览",
+            .autoHideSection: "自动隐藏", .permissionsSection: "权限",
             .launchAtLogin: "开机时启动",
             .launchAtLoginApproval: "请在“系统设置 > 通用 > 登录项”中允许 Dock Mini，才能完成设置。",
             .launchAtLoginFailed: "无法更改开机启动设置。请将 Dock Mini 移到“应用程序”文件夹后重试。",
@@ -293,6 +302,8 @@ enum DockStrings {
             .untitled: "未命名", .windowNumber: "窗口 %d", .restoreSelectedWindow: "恢复所选窗口"
         ],
         .french: [
+            .generalSection: "Général", .dockLayoutSection: "Mise en page du Dock", .previewSection: "Aperçu",
+            .autoHideSection: "Masquage automatique", .permissionsSection: "Autorisations",
             .launchAtLogin: "Ouvrir au lancement",
             .launchAtLoginApproval: "Autorisez Dock Mini dans Réglages Système > Général > Ouverture à la session pour terminer.",
             .launchAtLoginFailed: "Impossible de modifier ce réglage. Déplacez Dock Mini dans Applications, puis réessayez.",
@@ -329,6 +340,8 @@ enum DockStrings {
             .untitled: "Sans titre", .windowNumber: "Fenêtre %d", .restoreSelectedWindow: "Restaurer la fenêtre choisie"
         ],
         .german: [
+            .generalSection: "Allgemein", .dockLayoutSection: "Dock-Layout", .previewSection: "Vorschau",
+            .autoHideSection: "Automatisch ausblenden", .permissionsSection: "Berechtigungen",
             .launchAtLogin: "Beim Anmelden öffnen",
             .launchAtLoginApproval: "Erlaube Dock Mini unter Systemeinstellungen > Allgemein > Anmeldeobjekte, um dies abzuschließen.",
             .launchAtLoginFailed: "Die Anmeldeeinstellung konnte nicht geändert werden. Verschiebe Dock Mini in den Ordner „Programme“ und versuche es erneut.",
@@ -365,6 +378,8 @@ enum DockStrings {
             .untitled: "Ohne Titel", .windowNumber: "Fenster %d", .restoreSelectedWindow: "Ausgewähltes Fenster wiederherstellen"
         ],
         .spanish: [
+            .generalSection: "General", .dockLayoutSection: "Diseño del Dock", .previewSection: "Vista previa",
+            .autoHideSection: "Ocultación automática", .permissionsSection: "Permisos",
             .launchAtLogin: "Abrir al iniciar sesión",
             .launchAtLoginApproval: "Permite Dock Mini en Ajustes del Sistema > General > Elementos de inicio de sesión para completarlo.",
             .launchAtLoginFailed: "No se pudo cambiar la opción de inicio de sesión. Mueve Dock Mini a Aplicaciones e inténtalo de nuevo.",
@@ -401,6 +416,8 @@ enum DockStrings {
             .untitled: "Sin título", .windowNumber: "Ventana %d", .restoreSelectedWindow: "Restaurar ventana seleccionada"
         ],
         .japanese: [
+            .generalSection: "一般", .dockLayoutSection: "Dock のレイアウト", .previewSection: "プレビュー",
+            .autoHideSection: "自動的に隠す", .permissionsSection: "権限",
             .launchAtLogin: "ログイン時に開く",
             .launchAtLoginApproval: "この設定を完了するには、システム設定 > 一般 > ログイン項目で Dock Mini を許可してください。",
             .launchAtLoginFailed: "ログイン時の設定を変更できませんでした。Dock Mini を「アプリケーション」フォルダに移動してから再試行してください。",
@@ -437,6 +454,8 @@ enum DockStrings {
             .untitled: "無題", .windowNumber: "ウィンドウ %d", .restoreSelectedWindow: "選択したウィンドウを復元"
         ],
         .traditionalChinese: [
+            .generalSection: "一般", .dockLayoutSection: "Dock 版面", .previewSection: "預覽",
+            .autoHideSection: "自動隱藏", .permissionsSection: "權限",
             .launchAtLogin: "開機時啟動",
             .launchAtLoginApproval: "請在「系統設定 > 一般 > 登入項目」中允許 Dock Mini，才能完成設定。",
             .launchAtLoginFailed: "無法變更開機啟動設定。請將 Dock Mini 移到「應用程式」資料夾後再試一次。",
@@ -446,6 +465,8 @@ enum DockStrings {
             .promptNotShownHint: "沒有出現授權提示？macOS 可能不會再次彈出提示。請點選「開啟設定」，在「%@」中手動允許 Dock Mini。"
         ],
         .korean: [
+            .generalSection: "일반", .dockLayoutSection: "Dock 레이아웃", .previewSection: "미리보기",
+            .autoHideSection: "자동 숨김", .permissionsSection: "권한",
             .launchAtLogin: "로그인 시 열기",
             .launchAtLoginApproval: "이 설정을 완료하려면 시스템 설정 > 일반 > 로그인 항목에서 Dock Mini를 허용하세요.",
             .launchAtLoginFailed: "로그인 설정을 변경할 수 없습니다. Dock Mini를 응용 프로그램 폴더로 옮긴 뒤 다시 시도하세요.",

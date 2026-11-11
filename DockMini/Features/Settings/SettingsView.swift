@@ -6,7 +6,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section(t(.language)) {
+            Section(t(.generalSection)) {
                 Picker(t(.language), selection: Binding(
                     get: { environment.configuration.language },
                     set: { language in
@@ -15,13 +15,10 @@ struct SettingsView: View {
                         environment.updateConfiguration(next)
                     }
                 )) {
-                    ForEach(DockLanguage.allCases) { language in
+                    ForEach(DockLanguageMatcher.pickerOrder(systemMatch: DockLanguageMatcher.systemMatch)) { language in
                         Text(language.displayName).tag(language)
                     }
                 }
-            }
-
-            Section {
                 Toggle(t(.launchAtLogin), isOn: Binding(
                     get: { environment.launchAtLoginState.isOn },
                     set: { environment.setLaunchAtLoginEnabled($0) }
@@ -43,7 +40,7 @@ struct SettingsView: View {
                 }
             }
 
-            Section(t(.position)) {
+            Section(t(.dockLayoutSection)) {
                 Picker(t(.dockEdge), selection: Binding(
                     get: { environment.configuration.edge },
                     set: { edge in
@@ -57,30 +54,9 @@ struct SettingsView: View {
                     Text(t(.bottom)).tag(DockEdge.bottom)
                 }
                 .pickerStyle(.segmented)
-            }
-
-            Section(t(.size)) {
                 slider(t(.dockLength), keyPath: \.dockLength, range: DockConfiguration.dockLengthRange, unit: "pt")
                 slider(t(.thickness), keyPath: \.thickness, range: DockConfiguration.thicknessRange, unit: "pt")
                 slider(t(.itemSpacing), keyPath: \.itemSpacing, range: DockConfiguration.itemSpacingRange, unit: "pt")
-                slider(t(.previewPanelSize), keyPath: \.previewPanelWidth, range: DockConfiguration.previewPanelWidthRange, unit: "pt")
-                Toggle(t(.automaticPreviewHeight), isOn: Binding(
-                    get: { environment.configuration.automaticallySizesPreviewHeight },
-                    set: { automatic in
-                        var next = environment.configuration
-                        next.automaticallySizesPreviewHeight = automatic
-                        environment.updateConfiguration(next)
-                    }
-                ))
-                if !environment.configuration.automaticallySizesPreviewHeight {
-                    slider(t(.previewPanelHeight), keyPath: \.previewPanelHeight, range: DockConfiguration.previewPanelHeightRange, unit: "pt")
-                }
-                Text(t(.resizeHelp))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section(t(.behavior)) {
                 Toggle(t(.showWindowTitles), isOn: Binding(
                     get: { environment.configuration.showsWindowTitles },
                     set: { showsTitles in
@@ -89,6 +65,12 @@ struct SettingsView: View {
                         environment.updateConfiguration(next)
                     }
                 ))
+                Text(t(.resizeHelp))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section(t(.previewSection)) {
                 Picker(t(.windowPreview), selection: Binding(
                     get: { environment.configuration.previewMode },
                     set: { mode in
@@ -103,6 +85,21 @@ struct SettingsView: View {
                 Text(t(.snapshotHelp))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                slider(t(.previewPanelSize), keyPath: \.previewPanelWidth, range: DockConfiguration.previewPanelWidthRange, unit: "pt")
+                Toggle(t(.automaticPreviewHeight), isOn: Binding(
+                    get: { environment.configuration.automaticallySizesPreviewHeight },
+                    set: { automatic in
+                        var next = environment.configuration
+                        next.automaticallySizesPreviewHeight = automatic
+                        environment.updateConfiguration(next)
+                    }
+                ))
+                if !environment.configuration.automaticallySizesPreviewHeight {
+                    slider(t(.previewPanelHeight), keyPath: \.previewPanelHeight, range: DockConfiguration.previewPanelHeightRange, unit: "pt")
+                }
+            }
+
+            Section(t(.autoHideSection)) {
                 Toggle(t(.automaticallyHide), isOn: Binding(
                     get: { environment.configuration.autoHide },
                     set: { autoHide in
@@ -149,6 +146,9 @@ struct SettingsView: View {
                 }
                 Text(environment.dragMonitorStatus.localizedMessage(language: environment.configuration.language))
                     .foregroundStyle(.secondary)
+            }
+
+            Section(t(.permissionsSection)) {
                 Text(t(.permissionPromptHelp))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -220,7 +220,7 @@ struct SettingsView: View {
             environment.setPinShortcutRecording(isRecording)
         }
         .formStyle(.grouped)
-        .frame(minWidth: 500, idealWidth: 560, minHeight: 420, idealHeight: 760)
+        .frame(minWidth: 500, idealWidth: 560, minHeight: 420)
         .modifier(SettingsScrollBounceBehavior())
         .onAppear {
             environment.refreshPermissionStatusAndRetry()
