@@ -315,7 +315,6 @@ private struct DockPanelContent: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .transaction { transaction in transaction.animation = nil }
         .onPreferenceChange(DockItemFramePreferenceKey.self) {
             itemFrames = $0
             onItemFramesChange($0)

@@ -36,6 +36,8 @@ final class AppEnvironment: ObservableObject {
     private var previousFrontmostProcessIdentifier: Int32?
     private var permissionStatusRefreshTask: Task<Void, Never>?
     private var permissionPromptHintTask: Task<Void, Never>?
+    private var pinnedWindowMonitorTask: Task<Void, Never>?
+    private var pinnedWindowMissCounts: [UUID: Int] = [:]
 
     init() {
         if let data = UserDefaults.standard.data(forKey: "dockMini.configuration"),
@@ -148,6 +150,7 @@ final class AppEnvironment: ObservableObject {
         refreshPermissionStatuses()
         startWindowPinning()
         autoReattachUnambiguousSavedWindows()
+        startPinnedWindowMonitoring()
     }
 
     func startWindowPinning() {
@@ -350,6 +353,63 @@ final class AppEnvironment: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Periodically removes pinned items whose app has quit or whose window no longer exists.
+    private func startPinnedWindowMonitoring() {
+        guard pinnedWindowMonitorTask == nil else { return }
+        pinnedWindowMonitorTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(2))
+                } catch {
+                    return
+                }
+                guard let self else { return }
+                self.reconcilePinnedWindows()
+            }
+        }
+    }
+
+    private func reconcilePinnedWindows() {
+        var removals: [UUID] = []
+        for window in pinnedWindows {
+            // Restored items have no window yet; they are waiting for the user or an automatic binding.
+            guard window.availability != .needsReattachment, let processIdentifier = window.processIdentifier else {
+                pinnedWindowMissCounts[window.id] = nil
+                continue
+            }
+            let processRunning = windowDiscovery.isProcessRunning(processIdentifier)
+            let windowPresent = processRunning && isPinnedWindowPresent(window)
+            switch PinnedWindowPresence.decision(
+                processRunning: processRunning,
+                windowPresent: windowPresent,
+                consecutiveMisses: pinnedWindowMissCounts[window.id] ?? 0
+            ) {
+            case let .keep(consecutiveMisses):
+                pinnedWindowMissCounts[window.id] = consecutiveMisses
+            case .remove:
+                removals.append(window.id)
+            }
+        }
+        let currentIDs = Set(pinnedWindows.map(\.id))
+        pinnedWindowMissCounts = pinnedWindowMissCounts.filter { currentIDs.contains($0.key) }
+        for id in removals {
+            pinnedWindowMissCounts[id] = nil
+            removePinnedWindow(id: id)
+        }
+    }
+
+    private func isPinnedWindowPresent(_ window: PinnedWindow) -> Bool {
+        guard let runtimeWindowID = window.runtimeWindowID, let processIdentifier = window.processIdentifier else { return false }
+        return windowDiscovery.isCurrent(WindowCandidate(
+            windowID: runtimeWindowID,
+            processIdentifier: processIdentifier,
+            bundleIdentifier: window.bundleIdentifier,
+            title: window.title,
+            ownerName: nil,
+            bounds: window.bounds ?? .zero
+        ))
     }
 
     func removePinnedWindow(id: UUID) {
@@ -575,6 +635,8 @@ final class AppEnvironment: ObservableObject {
     }
 
     func shutdown() {
+        pinnedWindowMonitorTask?.cancel()
+        pinnedWindowMonitorTask = nil
         permissionStatusRefreshTask?.cancel()
         permissionStatusRefreshTask = nil
         pinningWasRequested = false

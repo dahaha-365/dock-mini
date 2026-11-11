@@ -21,3 +21,7 @@ Keep the session event tap listen-only and dispatch events in order to the main 
 ## Consequences
 
 P4 behavior is implemented at source level, but multi-display, Spaces, full-screen and Split View behavior still needs physical-device validation. Public macOS APIs do not provide a complete contract for system edge tiling or every transient Space window. Users can retry an unavailable window or explicitly remove a terminated-owner item; recreating a window may require repinning.
+
+## Amendment (2026-11-11): periodic removal of closed windows
+
+Pinned items are now removed automatically when their owning process has exited, or when their window is absent from the current window list on two consecutive checks made every two seconds. Removal goes through the same path as manual removal, so it persists and animates out of the panel. The two-check requirement tolerates brief disappearances during window transitions. Items without a bound window (restored entries awaiting selection) are not removed by this check. This supersedes the earlier rule that terminated-owner items are removed only by explicit user action.
