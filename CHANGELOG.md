@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Measure Dock panel drags from the pointer position at the moment the panel starts moving, so the pointer and the panel's start frame share one baseline.
 - Show the resize cursor when the pointer enters a resize band, and restore the arrow when it leaves.
 - Snap the Dock panel from its release position to the new edge in one animation: automatic reveal and hide no longer move a panel that is being dragged, and the edge and configuration change together with the animation target.
 - Narrow the resize zone to a 6 pt band on the panel's outer edges and shrink each icon's hit area to a tight square, leaving the blank panel area draggable. A hovered item claims its whole cell so its hover actions stay clickable.

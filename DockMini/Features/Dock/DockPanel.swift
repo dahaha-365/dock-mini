@@ -760,14 +760,17 @@ private struct DockPanelMoveView: NSViewRepresentable {
         }
 
         private func handleMove(at mouseLocation: NSPoint, timestamp: TimeInterval) {
-            guard let initialMouseLocation, let mouseDownTime,
-                  timestamp - mouseDownTime >= 0.25
-            else { return }
+            guard let mouseDownTime, timestamp - mouseDownTime >= 0.25 else { return }
             if !isMovingPanel {
                 isMovingPanel = true
+                // Measure from the pointer position at the moment the panel starts moving. The panel's start frame is
+                // captured at the same instant, so the pointer and the panel share one baseline and no distance is lost.
+                initialMouseLocation = mouseLocation
                 onMoveDragStarted?()
                 NSCursor.closedHand.set()
+                return
             }
+            guard let initialMouseLocation else { return }
             onMovePanel?(CGSize(
                 width: mouseLocation.x - initialMouseLocation.x,
                 height: initialMouseLocation.y - mouseLocation.y
