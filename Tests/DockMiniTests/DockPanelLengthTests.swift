@@ -53,3 +53,17 @@ final class DockPanelLengthTests: XCTestCase {
         XCTAssertEqual(DockItemLayout.titleMaximumWidth(for: configuration), 42 * 1.5, accuracy: 0.01)
     }
 }
+
+final class TitleMarqueeTests: XCTestCase {
+    func testTravelStartsAtZeroAndAdvancesWithTime() {
+        XCTAssertEqual(TitleMarquee.travel(elapsed: 0, textWidth: 200), 0)
+        XCTAssertEqual(TitleMarquee.travel(elapsed: 1, textWidth: 200), TitleMarquee.speed, accuracy: 0.001)
+    }
+
+    func testTravelWrapsOnceCycleIsComplete() {
+        let cycle = 200 + TitleMarquee.gap
+        let elapsed = Double(cycle) / TitleMarquee.speed
+        XCTAssertEqual(TitleMarquee.travel(elapsed: elapsed, textWidth: 200), 0, accuracy: 0.001)
+        XCTAssertLessThan(TitleMarquee.travel(elapsed: elapsed + 0.5, textWidth: 200), cycle)
+    }
+}

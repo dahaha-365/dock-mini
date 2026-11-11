@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Scroll long hover titles continuously like a marquee, driven by a per-frame timeline instead of SwiftUI animations that the panel suppresses.
 - Cap hover title capsules at 1.5x the icon size so long titles scroll inside the panel on every edge.
 - Remove the "Activate window" tooltip from pinned items.
 - Size the hover title capsule to its text, and scroll titles that exceed the maximum width.
