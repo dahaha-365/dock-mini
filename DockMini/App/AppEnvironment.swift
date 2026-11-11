@@ -456,7 +456,9 @@ final class AppEnvironment: ObservableObject {
             } else if result == .stale {
                 toast.show(localized(.activeWindowChanged))
             } else if result == .pinned, announcesSuccess {
-                toast.show(localized(.windowPinnedToast))
+                let appName = candidate.ownerName ?? candidate.bundleIdentifier
+                let title = candidate.title.flatMap { $0.isEmpty ? nil : $0 } ?? localized(.untitled)
+                toast.show(String(format: localized(.windowPinnedToast), appName, title))
             }
         }
     }

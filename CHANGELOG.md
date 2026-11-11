@@ -4,6 +4,9 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Name the app and window in the pinned toast, falling back to "Untitled" when a window has no title.
+- Show the current pin shortcut on the Add Active Window menu item, as a native key equivalent when possible.
+- Animate the preview panel whenever its position or size changes, including when it moves to another icon.
 - Let the preview panel shrink to short images: the hosting view no longer drives the window size, so the panel frame alone sets it.
 - Remove the Check Permission & Retry menu item from the menu bar.
 - Show a toast when a window is pinned with the global shortcut.

@@ -85,7 +85,7 @@ final class WindowPreviewPanel: NSPanel {
             panelSize: layout.panelSize,
             anchorFrame: anchorFrame
         )
-        if isVisible && frame.size != rect.size {
+        if isVisible && frame != rect {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = WindowPreviewGeometry.transitionDuration
                 context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)

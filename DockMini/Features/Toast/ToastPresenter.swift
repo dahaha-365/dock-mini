@@ -76,6 +76,8 @@ private struct ToastView: View {
             Text(message)
                 .font(.callout)
                 .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .frame(maxWidth: 420)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)

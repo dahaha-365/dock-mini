@@ -58,11 +58,17 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
     private func refreshMenu() {
         clearPinnedRowHighlight()
         menu.removeAllItems()
-        menu.addItem(NSMenuItem(
+        let shortcut = environment.configuration.pinShortcut
+        let addItem = NSMenuItem(
             title: text(.addActiveWindow),
             action: #selector(addActiveWindow),
-            keyEquivalent: ""
-        ).configured(target: self))
+            keyEquivalent: shortcut.menuKeyEquivalent ?? ""
+        ).configured(target: self)
+        addItem.keyEquivalentModifierMask = shortcut.menuKeyEquivalent == nil ? [] : shortcut.menuModifierFlags
+        if shortcut.isEnabled, shortcut.menuKeyEquivalent == nil {
+            addItem.title = "\(text(.addActiveWindow))  \(shortcut.displayName)"
+        }
+        menu.addItem(addItem)
 
         if environment.pinnedWindows.isEmpty {
             menu.addItem(NSMenuItem(title: text(.noPinnedWindows), action: nil, keyEquivalent: ""))

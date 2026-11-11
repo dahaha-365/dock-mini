@@ -30,6 +30,24 @@ struct PinShortcut: Codable, Equatable, Hashable, Sendable {
         self.isEnabled = isEnabled && modifiers != 0 && !keyLabel.isEmpty
     }
 
+    /// Native menu key equivalent for letter and digit keys; nil for keys AppKit cannot show this way.
+    var menuKeyEquivalent: String? {
+        guard isEnabled, keyLabel.count == 1, let character = keyLabel.lowercased().first,
+              character.isLetter || character.isNumber
+        else { return nil }
+        return String(character)
+    }
+
+    var menuModifierFlags: NSEvent.ModifierFlags {
+        guard isEnabled else { return [] }
+        var flags: NSEvent.ModifierFlags = []
+        if modifiers & Self.controlModifier != 0 { flags.insert(.control) }
+        if modifiers & Self.optionModifier != 0 { flags.insert(.option) }
+        if modifiers & Self.shiftModifier != 0 { flags.insert(.shift) }
+        if modifiers & Self.commandModifier != 0 { flags.insert(.command) }
+        return flags
+    }
+
     var displayName: String {
         guard isEnabled else { return "" }
         var symbols = ""
