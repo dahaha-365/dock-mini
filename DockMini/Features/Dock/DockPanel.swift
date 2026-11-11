@@ -369,7 +369,6 @@ private struct DockPanelContent: View {
                         .frame(width: itemSize.width, height: itemSize.height)
                 }
                 .buttonStyle(.plain)
-                .help("\(t(.activateWindow)): \(window.title ?? window.displayLabel)")
                 .overlay(alignment: .topLeading) {
                     if hoveredWindowID == window.id {
                         closeBadge(for: window, iconSide: adaptiveIconSize)
@@ -382,7 +381,10 @@ private struct DockPanelContent: View {
                 }
                 .overlay(alignment: .bottom) {
                     if hoveredWindowID == window.id, configuration.showsWindowTitles, window.availability == .available {
-                        TitleCapsule(text: window.title ?? window.displayLabel)
+                        TitleCapsule(
+                            text: window.title ?? window.displayLabel,
+                            maximumWidth: DockItemLayout.titleMaximumWidth(for: configuration)
+                        )
                             .padding(.bottom, DockItemLayout.badgeInset)
                             .allowsHitTesting(false)
                     }
@@ -566,9 +568,9 @@ private struct DockPanelContent: View {
 /// Hover title that fits its text up to a maximum width and scrolls longer titles back and forth.
 private struct TitleCapsule: View {
     let text: String
+    let maximumWidth: CGFloat
     @State private var scrollOffset: CGFloat = 0
 
-    private static let maximumWidth: CGFloat = 160
     private static let horizontalPadding: CGFloat = 6
     private static let font = NSFont.preferredFont(forTextStyle: .caption2)
 
@@ -577,7 +579,7 @@ private struct TitleCapsule: View {
     }
 
     var body: some View {
-        let contentWidth = Self.maximumWidth - 2 * Self.horizontalPadding
+        let contentWidth = max(1, maximumWidth - 2 * Self.horizontalPadding)
         let overflow = max(0, textWidth - contentWidth)
         Text(text)
             .font(.caption2)

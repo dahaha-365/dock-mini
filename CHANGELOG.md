@@ -4,6 +4,8 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Cap hover title capsules at 1.5x the icon size so long titles scroll inside the panel on every edge.
+- Remove the "Activate window" tooltip from pinned items.
 - Size the hover title capsule to its text, and scroll titles that exceed the maximum width.
 - Center bottom-edge items on the panel's center line by centering the scroll content on both axes.
 - Show window titles as a floating label on hover, so bottom-edge icons are strictly vertically centered.

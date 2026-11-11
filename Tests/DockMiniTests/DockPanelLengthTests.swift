@@ -46,4 +46,10 @@ final class DockPanelLengthTests: XCTestCase {
         XCTAssertEqual(frame.height, DockPanelGeometry.panelLength(for: configuration, itemCount: 12, visibleFrame: visibleFrame))
         XCTAssertGreaterThan(frame.height, 360)
     }
+
+    func testTitleCapsuleIsCappedAtOneAndAHalfTimesTheIcon() {
+        let configuration = DockConfiguration(edge: .left, dockLength: 360, thickness: 68, iconSize: 42)
+
+        XCTAssertEqual(DockItemLayout.titleMaximumWidth(for: configuration), 42 * 1.5, accuracy: 0.01)
+    }
 }

@@ -18,6 +18,11 @@ enum DockItemLayout {
         )
     }
 
+    /// Hover title capsules are capped at 1.5x the icon so they stay inside the panel and can scroll visibly.
+    static func titleMaximumWidth(for configuration: DockConfiguration) -> CGFloat {
+        iconSide(for: configuration) * 1.5
+    }
+
     static func stride(for configuration: DockConfiguration) -> CGFloat {
         length(of: size(for: configuration), for: configuration) + configuration.itemSpacing
     }
