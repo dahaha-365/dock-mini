@@ -12,8 +12,7 @@ final class WindowPreviewAnchorTests: XCTestCase {
             dockFrame: dockFrame,
             visibleFrame: visibleFrame,
             edge: .bottom,
-            preferredWidth: 340,
-            imageAspectRatio: 16.0 / 9.0,
+            panelSize: CGSize(width: 340, height: 250),
             anchorFrame: anchor
         )
 
@@ -27,8 +26,7 @@ final class WindowPreviewAnchorTests: XCTestCase {
             dockFrame: leftDock,
             visibleFrame: visibleFrame,
             edge: .left,
-            preferredWidth: 340,
-            imageAspectRatio: 16.0 / 9.0,
+            panelSize: CGSize(width: 340, height: 250),
             anchorFrame: anchor
         )
 
@@ -40,39 +38,66 @@ final class WindowPreviewAnchorTests: XCTestCase {
             dockFrame: dockFrame,
             visibleFrame: visibleFrame,
             edge: .bottom,
-            preferredWidth: 340,
-            imageAspectRatio: 16.0 / 9.0
+            panelSize: CGSize(width: 340, height: 250)
         )
 
         XCTAssertEqual(frame.midX, dockFrame.midX, accuracy: 0.5)
     }
 
-    func testAutomaticLayoutKeepsTheWindowProportionsWithNoLeftoverArea() {
+    func testShortImageFillsWidthAndShrinksPanelHeight() {
         let layout = WindowPreviewGeometry.layout(
-            preferredWidth: 360,
-            imageAspectRatio: 0.5,
-            chromeHeight: 40,
+            panelWidth: 360,
+            imageAspectRatio: 16.0 / 9.0,
             availableWidth: 1000,
-            availableHeight: 900,
-            preferredHeight: nil
+            availableHeight: 900
         )
 
-        XCTAssertEqual(layout.imageSize.width / layout.imageSize.height, 0.5, accuracy: 0.001)
-        XCTAssertEqual(layout.panelHeight, layout.imageSize.height + 40, accuracy: 0.001)
-        XCTAssertEqual(layout.panelWidth, layout.imageSize.width + 2 * WindowPreviewGeometry.contentPadding, accuracy: 0.001)
+        XCTAssertEqual(layout.panelSize.width, 360)
+        XCTAssertEqual(layout.imageSize.width, 360 - 2 * WindowPreviewGeometry.contentPadding, accuracy: 0.01)
+        XCTAssertEqual(layout.panelSize.height, layout.imageSize.height + WindowPreviewGeometry.chromeHeight, accuracy: 0.01)
+        XCTAssertLessThan(layout.panelSize.height, 360 * WindowPreviewGeometry.maximumHeightRatio)
     }
 
-    func testAutomaticLayoutFitsTallWindowsInsideTheScreen() {
+    func testTallImageCapsPanelAtThreeQuartersOfWidthAndShrinksTheImage() {
         let layout = WindowPreviewGeometry.layout(
-            preferredWidth: 360,
-            imageAspectRatio: 0.2,
-            chromeHeight: 40,
+            panelWidth: 360,
+            imageAspectRatio: 0.5,
             availableWidth: 1000,
-            availableHeight: 500,
-            preferredHeight: nil
+            availableHeight: 900
         )
 
-        XCTAssertLessThanOrEqual(layout.panelHeight, 500)
-        XCTAssertEqual(layout.imageSize.width / layout.imageSize.height, 0.25, accuracy: 0.001)
+        XCTAssertEqual(layout.panelSize.height, 360 * WindowPreviewGeometry.maximumHeightRatio, accuracy: 0.01)
+        XCTAssertLessThan(layout.imageSize.width, 360 - 2 * WindowPreviewGeometry.contentPadding)
+        XCTAssertEqual(layout.imageSize.width / layout.imageSize.height, 0.5, accuracy: 0.001)
+    }
+
+    func testImageAlwaysKeepsItsProportions() {
+        for ratio in [0.3, 0.75, 1.0, 1.78, 3.0] {
+            let layout = WindowPreviewGeometry.layout(
+                panelWidth: 360,
+                imageAspectRatio: ratio,
+                availableWidth: 1000,
+                availableHeight: 900
+            )
+            XCTAssertEqual(layout.imageSize.width / layout.imageSize.height, ratio, accuracy: 0.001)
+            XCTAssertEqual(
+                layout.panelSize.height,
+                layout.imageSize.height + WindowPreviewGeometry.chromeHeight,
+                accuracy: 0.01,
+                "panel must end exactly under the image for ratio \(ratio)"
+            )
+        }
+    }
+
+    func testPanelNeverExceedsAvailableSpace() {
+        let layout = WindowPreviewGeometry.layout(
+            panelWidth: 640,
+            imageAspectRatio: 0.25,
+            availableWidth: 476,
+            availableHeight: 296
+        )
+
+        XCTAssertLessThanOrEqual(layout.panelSize.width, 476)
+        XCTAssertLessThanOrEqual(layout.panelSize.height, 296)
     }
 }

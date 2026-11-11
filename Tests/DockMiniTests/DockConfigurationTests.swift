@@ -95,48 +95,21 @@ final class DockConfigurationTests: XCTestCase {
     }
 
     func testPreviewPanelGeometryAdaptsToImageAspectRatioAndScreenBounds() {
-        let dockFrame = CGRect(x: 0, y: 250, width: 68, height: 360)
-        let visibleFrame = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let wide = WindowPreviewGeometry.frame(
-            dockFrame: dockFrame,
-            visibleFrame: visibleFrame,
-            edge: .left,
-            preferredWidth: 400,
-            imageAspectRatio: 2
-        )
-        let portrait = WindowPreviewGeometry.frame(
-            dockFrame: dockFrame,
-            visibleFrame: visibleFrame,
-            edge: .left,
-            preferredWidth: 400,
-            imageAspectRatio: 0.5
-        )
+        let wide = WindowPreviewGeometry.layout(panelWidth: 400, imageAspectRatio: 2, availableWidth: 1416, availableHeight: 876)
+        let portrait = WindowPreviewGeometry.layout(panelWidth: 400, imageAspectRatio: 0.5, availableWidth: 1416, availableHeight: 876)
 
-        XCTAssertEqual(wide.width, 400)
-        XCTAssertEqual(portrait.width, 400)
-        XCTAssertGreaterThan(portrait.height, wide.height)
-        XCTAssertTrue(visibleFrame.insetBy(dx: 12, dy: 12).contains(portrait))
+        XCTAssertEqual(wide.panelSize.width, 400)
+        XCTAssertEqual(portrait.panelSize.width, 400)
+        XCTAssertGreaterThan(portrait.panelSize.height, wide.panelSize.height)
+        XCTAssertEqual(portrait.panelSize.height, 300, accuracy: 0.01)
 
-        let fixedHeight = WindowPreviewGeometry.frame(
-            dockFrame: dockFrame,
-            visibleFrame: visibleFrame,
-            edge: .left,
-            preferredWidth: 400,
-            imageAspectRatio: 0.5,
-            preferredHeight: 300
-        )
-        XCTAssertEqual(fixedHeight.height, 300)
-        XCTAssertEqual(fixedHeight.width, 400)
+        let fixed = WindowPreviewGeometry.layout(panelWidth: 400, imageAspectRatio: 0.5, availableWidth: 1416, availableHeight: 876, fixedPanelHeight: 300)
+        XCTAssertEqual(fixed.panelSize.height, 300)
+        XCTAssertEqual(fixed.panelSize.width, 400)
 
-        let constrained = WindowPreviewGeometry.frame(
-            dockFrame: dockFrame,
-            visibleFrame: CGRect(x: 0, y: 0, width: 500, height: 320),
-            edge: .left,
-            preferredWidth: 640,
-            imageAspectRatio: 0.25
-        )
-        XCTAssertLessThanOrEqual(constrained.width, 500 - 24)
-        XCTAssertLessThanOrEqual(constrained.height, 320 - 24)
+        let constrained = WindowPreviewGeometry.layout(panelWidth: 640, imageAspectRatio: 0.25, availableWidth: 476, availableHeight: 296)
+        XCTAssertLessThanOrEqual(constrained.panelSize.width, 500 - 24)
+        XCTAssertLessThanOrEqual(constrained.panelSize.height, 320 - 24)
         XCTAssertEqual(WindowPreviewGeometry.normalizedAspectRatio(0.1), WindowPreviewGeometry.minimumAspectRatio)
         XCTAssertEqual(WindowPreviewGeometry.normalizedAspectRatio(8), WindowPreviewGeometry.maximumAspectRatio)
         XCTAssertEqual(WindowPreviewGeometry.normalizedAspectRatio(.nan), 1)

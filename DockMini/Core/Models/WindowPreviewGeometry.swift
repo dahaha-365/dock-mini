@@ -13,44 +13,43 @@ enum WindowPreviewGeometry {
     /// Everything except the image area: padding, header box and the gap below it.
     static let chromeHeight = 2 * contentPadding + headerAreaHeight + headerSpacing
     static let screenMargin = 12.0
+    /// The panel is never taller than this fraction of its width.
+    static let maximumHeightRatio = 0.75
+    /// Duration shared by the window frame and the content when the preview changes size.
+    static let transitionDuration: TimeInterval = 0.2
 
     struct Layout: Equatable {
-        let panelWidth: Double
+        let panelSize: CGSize
         let imageSize: CGSize
-        let panelHeight: Double
     }
 
     static func normalizedAspectRatio(_ imageAspectRatio: Double) -> Double {
         min(max(imageAspectRatio.isFinite ? imageAspectRatio : 1, minimumAspectRatio), maximumAspectRatio)
     }
 
-    /// Image area and panel size for a measured header height. The image keeps its exact proportions and
-    /// the panel is sized to it, so the image fills the panel with no leftover area.
+    /// The image fills the panel width first. A short image shrinks the panel's height to fit it. A tall image
+    /// is capped at three quarters of the width, and the image itself shrinks to fit inside that height.
+    /// `fixedPanelHeight` (manual height setting) replaces the automatic height.
     static func layout(
-        preferredWidth: Double,
+        panelWidth: Double,
         imageAspectRatio: Double,
-        chromeHeight: Double,
         availableWidth: Double,
         availableHeight: Double,
-        preferredHeight: Double?
+        fixedPanelHeight: Double? = nil
     ) -> Layout {
         let aspectRatio = normalizedAspectRatio(imageAspectRatio)
-        let horizontalChrome = 2 * contentPadding
-        let width = min(max(1, preferredWidth), availableWidth)
-        let imageWidth = max(1, width - horizontalChrome)
-
-        if let preferredHeight {
-            let height = min(max(preferredHeight, chromeHeight + 1), availableHeight)
-            let imageArea = fit(aspectRatio, width: imageWidth, height: max(1, height - chromeHeight))
-            return Layout(panelWidth: width, imageSize: imageArea, panelHeight: height)
+        let width = min(max(1, panelWidth), availableWidth)
+        let imageWidth = max(1, width - 2 * contentPadding)
+        if let fixedPanelHeight {
+            let height = min(max(fixedPanelHeight, chromeHeight + 1), availableHeight)
+            let image = fit(aspectRatio, width: imageWidth, height: max(1, height - chromeHeight))
+            return Layout(panelSize: CGSize(width: width, height: height), imageSize: image)
         }
-
-        let maxImageHeight = max(1, availableHeight - chromeHeight)
-        let imageArea = fit(aspectRatio, width: imageWidth, height: maxImageHeight)
+        let maximumPanelHeight = min(availableHeight, width * maximumHeightRatio)
+        let image = fit(aspectRatio, width: imageWidth, height: max(1, maximumPanelHeight - chromeHeight))
         return Layout(
-            panelWidth: imageArea.width + horizontalChrome,
-            imageSize: imageArea,
-            panelHeight: imageArea.height + chromeHeight
+            panelSize: CGSize(width: width, height: image.height + chromeHeight),
+            imageSize: image
         )
     }
 
@@ -62,53 +61,35 @@ enum WindowPreviewGeometry {
         return CGSize(width: height * aspectRatio, height: height)
     }
 
+    /// Places a panel of `panelSize` beside the Dock, centered on the hovered icon's center line when given.
     static func frame(
         dockFrame: CGRect,
         visibleFrame: CGRect,
         edge: DockEdge,
-        preferredWidth: Double,
-        imageAspectRatio: Double,
-        preferredHeight: Double? = nil,
-        anchorFrame: CGRect? = nil,
-        chromeHeight: Double = chromeHeight
+        panelSize: CGSize,
+        anchorFrame: CGRect? = nil
     ) -> CGRect {
         let margin = screenMargin
         let gap = 12.0
-        let aspectRatio = normalizedAspectRatio(imageAspectRatio)
-        let horizontalChrome = 2 * contentPadding
-        let availableWidth = max(1, visibleFrame.width - margin * 2)
-        let availableHeight = max(1, visibleFrame.height - margin * 2)
-        let maxImageHeight = max(1, availableHeight - chromeHeight)
-        let widthLimit = preferredHeight == nil
-            ? maxImageHeight * aspectRatio + horizontalChrome
-            : availableWidth
-        let width = min(max(1, preferredWidth), availableWidth, widthLimit)
-        let imageWidth = max(1, width - horizontalChrome)
-        // Automatic height is exactly the image plus its chrome, so the image fills the preview area.
-        let automaticHeight = min(maxImageHeight, imageWidth / aspectRatio) + chromeHeight
-        let requestedHeight = preferredHeight.map { min(max($0, chromeHeight + 1), availableHeight) }
-        let height = min(requestedHeight ?? automaticHeight, availableHeight)
         let anchor = anchorFrame ?? dockFrame
         let x: CGFloat
         let y: CGFloat
-
         switch edge {
         case .left:
             x = dockFrame.maxX + gap
-            y = anchor.midY - height / 2
+            y = anchor.midY - panelSize.height / 2
         case .right:
-            x = dockFrame.minX - width - gap
-            y = anchor.midY - height / 2
+            x = dockFrame.minX - panelSize.width - gap
+            y = anchor.midY - panelSize.height / 2
         case .bottom:
-            x = anchor.midX - width / 2
+            x = anchor.midX - panelSize.width / 2
             y = dockFrame.maxY + gap
         }
-
         return CGRect(
-            x: min(max(x, visibleFrame.minX + margin), visibleFrame.maxX - width - margin),
-            y: min(max(y, visibleFrame.minY + margin), visibleFrame.maxY - height - margin),
-            width: width,
-            height: height
+            x: min(max(x, visibleFrame.minX + margin), visibleFrame.maxX - panelSize.width - margin),
+            y: min(max(y, visibleFrame.minY + margin), visibleFrame.maxY - panelSize.height - margin),
+            width: panelSize.width,
+            height: panelSize.height
         )
     }
 }

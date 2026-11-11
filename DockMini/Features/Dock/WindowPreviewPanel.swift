@@ -67,32 +67,30 @@ final class WindowPreviewPanel: NSPanel {
         let margin = WindowPreviewGeometry.screenMargin
         let availableWidth = max(1, visibleFrame.width - margin * 2)
         let availableHeight = max(1, visibleFrame.height - margin * 2)
-        let width = min(max(1, previewPanelWidth), availableWidth)
-
-        // The layout is computed from fixed constants, and the SwiftUI content is given the exact panel size,
-        // so the material always fills the panel and the image keeps the window's proportions.
         let layout = WindowPreviewGeometry.layout(
-            preferredWidth: width,
+            panelWidth: previewPanelWidth,
             imageAspectRatio: imageAspectRatio,
-            chromeHeight: WindowPreviewGeometry.chromeHeight,
             availableWidth: availableWidth,
             availableHeight: availableHeight,
-            preferredHeight: previewPanelHeight
+            fixedPanelHeight: previewPanelHeight
         )
-        hostingView.rootView = content(
-            CGSize(width: layout.panelWidth, height: layout.panelHeight),
-            layout.imageSize
-        )
+        hostingView.rootView = content(layout.panelSize, layout.imageSize)
         let rect = WindowPreviewGeometry.frame(
             dockFrame: dockFrame,
             visibleFrame: visibleFrame,
             edge: edge,
-            preferredWidth: layout.panelWidth,
-            imageAspectRatio: imageAspectRatio,
-            preferredHeight: layout.panelHeight,
+            panelSize: layout.panelSize,
             anchorFrame: anchorFrame
         )
-        setFrame(rect, display: true)
+        if isVisible && frame.size != rect.size {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = WindowPreviewGeometry.transitionDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                animator().setFrame(rect, display: true)
+            }
+        } else {
+            setFrame(rect, display: true)
+        }
         orderFrontRegardless()
     }
 
@@ -181,6 +179,8 @@ struct WindowPreviewContent: View {
         }
         .padding(WindowPreviewGeometry.contentPadding)
         .frame(width: panelSize.width, height: panelSize.height)
+        .animation(.easeInOut(duration: WindowPreviewGeometry.transitionDuration), value: panelSize)
+        .animation(.easeInOut(duration: WindowPreviewGeometry.transitionDuration), value: imageSize)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onHover { inside in
