@@ -14,7 +14,7 @@ enum DockItemLayout {
     /// Hit margin around the icon: tight, so the panel's blank area stays draggable.
     static let hitPadding: CGFloat = 4
     /// Depth of the resize band along the panel's outer edges.
-    static let resizeBandDepth: CGFloat = 6
+    static let resizeBandDepth: CGFloat = 10
 
     static func iconSide(for configuration: DockConfiguration) -> CGFloat {
         min(configuration.iconSize, max(configuration.thickness - 20, 20))

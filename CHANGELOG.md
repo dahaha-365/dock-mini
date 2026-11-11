@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Widen the resize band to 10 pt, matching the end bands, so the resize cursor is easier to reach. Icon hit areas still take priority on thin panels.
 - Keep the released Dock panel position exactly as dropped. The edge clearance now applies only when the panel ends in a screen corner (within 8 pt of a corner), so dragging along an edge no longer pulls the panel back.
 - Measure Dock panel drags from the pointer position at the moment the panel starts moving, so the pointer and the panel's start frame share one baseline.
 - Show the resize cursor when the pointer enters a resize band, and restore the arrow when it leaves.
