@@ -4,6 +4,8 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Remove the close badge from pinned items; drag an item out of the panel or use its context menu to remove it.
+- Show transient window-pinning notices (such as no active app window) as a toast at the top of the screen instead of inside the Dock panel.
 - Choose the dragged window by its Accessibility frame when overlay windows (common in Chrome) sit above it, so those windows can be pinned.
 - Keep the scroll viewport at full panel width so close badges are never clipped on thin vertical panels; hide scrollbars.
 - Move the close badge's center 50% of its size down and right from the icon's top-left corner.

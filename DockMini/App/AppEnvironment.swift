@@ -21,6 +21,7 @@ final class AppEnvironment: ObservableObject {
     let dockController: DockController
     let permissionManager: PermissionManaging
     let launchAtLogin: LaunchAtLoginManaging
+    private let toast = ToastPresenter()
     private var settingsWindowController: SettingsWindowController?
     private let windowDiscovery: WindowDiscoveryService
     private let windowActivation: WindowActivationService
@@ -386,17 +387,14 @@ final class AppEnvironment: ObservableObject {
                     processIdentifier: targetProcessIdentifier,
                     excludingProcessID: processIdentifier
                   ) else {
-                activationErrorMessage = localized(.noActiveAppWindow)
-                dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+                toast.show(localized(.noActiveAppWindow))
                 return
             }
             let result = pin(candidate)
             if result == .alreadyPinned {
-                activationErrorMessage = localized(.alreadyPinned)
-                dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+                toast.show(localized(.alreadyPinned))
             } else if result == .stale {
-                activationErrorMessage = localized(.activeWindowChanged)
-                dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+                toast.show(localized(.activeWindowChanged))
             }
         }
     }
@@ -470,8 +468,7 @@ final class AppEnvironment: ObservableObject {
                     among: candidates
                 )
                 guard !eligible.isEmpty else {
-                    activationErrorMessage = localized(.noCurrentWindows)
-                    dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+                    toast.show(localized(.noCurrentWindows))
                     return
                 }
                 let savedItem = PersistedPinnedWindow(window: savedWindow)
@@ -492,8 +489,7 @@ final class AppEnvironment: ObservableObject {
                       }),
                       let index = pinnedWindows.firstIndex(where: { $0.id == id })
                 else {
-                    activationErrorMessage = localized(.alreadyPinnedOrUnavailable)
-                    dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+                    toast.show(localized(.alreadyPinnedOrUnavailable))
                     return
                 }
                 pinnedWindows[index].reattach(to: selectedCandidate)
@@ -501,9 +497,7 @@ final class AppEnvironment: ObservableObject {
                 updatePersistenceState()
                 dockController.updatePinnedWindows(pinnedWindows)
             } catch {
-                activationErrorMessage = localized(.listWindowsFailed)
-                activationRequiresAccessibility = false
-                dockController.setActivationError(message: activationErrorMessage, requiresAccessibility: false)
+                toast.show(localized(.listWindowsFailed))
             }
         }
     }

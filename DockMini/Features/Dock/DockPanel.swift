@@ -372,11 +372,6 @@ private struct DockPanelContent: View {
                         .frame(width: itemSize.width, height: itemSize.height)
                 }
                 .buttonStyle(.plain)
-                .overlay(alignment: .topLeading) {
-                    if hoveredWindowID == window.id {
-                        closeBadge(for: window, iconSide: adaptiveIconSize)
-                    }
-                }
                 .overlay {
                     if hoveredWindowID == window.id {
                         itemActionOverlay(for: window, iconSide: adaptiveIconSize)
@@ -472,24 +467,6 @@ private struct DockPanelContent: View {
 
     private var itemStride: CGFloat {
         DockItemLayout.stride(for: configuration)
-    }
-
-    /// Red close badge straddling the icon's top-left corner, shown on hover.
-    private func closeBadge(for window: PinnedWindow, iconSide: CGFloat) -> some View {
-        let iconLeft = (itemSize.width - iconSide) / 2
-        return Button {
-            onRemoveWindow(window)
-        } label: {
-            Image(systemName: "xmark.circle.fill")
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, .red)
-                .font(.system(size: 14))
-        }
-        .buttonStyle(.plain)
-        .frame(width: 16, height: 16)
-        .offset(x: iconLeft, y: DockItemLayout.badgeInset)
-        .help(t(.removeFromDock))
-        .accessibilityLabel(t(.removeFromDock))
     }
 
     /// State actions floating over the icon on hover, so they take no layout space.
