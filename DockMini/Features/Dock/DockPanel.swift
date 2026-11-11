@@ -284,9 +284,10 @@ private struct DockPanelContent: View {
                         VStack(spacing: configuration.itemSpacing) { content }
                     }
                 }
+                // Both minimums are needed: a ScrollView places smaller content at its top-leading corner on the cross axis.
                 .frame(
-                    minWidth: isBottomEdge ? proxy.size.width : nil,
-                    minHeight: isBottomEdge ? nil : proxy.size.height,
+                    minWidth: proxy.size.width,
+                    minHeight: proxy.size.height,
                     alignment: .center
                 )
                 .animation(.easeInOut(duration: configuration.animationDuration), value: pinnedWindows.map(\.id))
@@ -381,13 +382,7 @@ private struct DockPanelContent: View {
                 }
                 .overlay(alignment: .bottom) {
                     if hoveredWindowID == window.id, configuration.showsWindowTitles, window.availability == .available {
-                        Text(window.title ?? window.displayLabel)
-                            .font(.caption2)
-                            .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .frame(maxWidth: 120)
-                            .background(.regularMaterial, in: Capsule())
+                        TitleCapsule(text: window.title ?? window.displayLabel)
                             .padding(.bottom, DockItemLayout.badgeInset)
                             .allowsHitTesting(false)
                     }
@@ -566,6 +561,41 @@ private struct DockPanelContent: View {
         onReorderWindows(sourceIndex, destinationIndex)
     }
 
+}
+
+/// Hover title that fits its text up to a maximum width and scrolls longer titles back and forth.
+private struct TitleCapsule: View {
+    let text: String
+    @State private var scrollOffset: CGFloat = 0
+
+    private static let maximumWidth: CGFloat = 160
+    private static let horizontalPadding: CGFloat = 6
+    private static let font = NSFont.preferredFont(forTextStyle: .caption2)
+
+    private var textWidth: CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: Self.font]).width)
+    }
+
+    var body: some View {
+        let contentWidth = Self.maximumWidth - 2 * Self.horizontalPadding
+        let overflow = max(0, textWidth - contentWidth)
+        Text(text)
+            .font(.caption2)
+            .lineLimit(1)
+            .fixedSize()
+            .offset(x: scrollOffset)
+            .frame(width: min(textWidth, contentWidth), alignment: .leading)
+            .clipped()
+            .padding(.horizontal, Self.horizontalPadding)
+            .padding(.vertical, 2)
+            .background(.regularMaterial, in: Capsule())
+            .onAppear {
+                guard overflow > 0 else { return }
+                withAnimation(.linear(duration: Double(overflow) / 25 + 1).repeatForever(autoreverses: true)) {
+                    scrollOffset = -overflow
+                }
+            }
+    }
 }
 
 private struct DockItemFramePreferenceKey: PreferenceKey {
