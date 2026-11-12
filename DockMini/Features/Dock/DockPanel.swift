@@ -361,9 +361,14 @@ private struct DockPanelContent: View {
     @ViewBuilder
     private var content: some View {
         if pinnedWindows.isEmpty {
-            Image(systemName: "macwindow")
-                .font(.system(size: configuration.iconSize, weight: .medium))
-                .foregroundStyle(dropInsertionIndex == nil ? Color.secondary : Color.accentColor)
+            // Brand placeholder: muted while idle so it does not compete with the panel, full strength when a
+            // window is dragged over the panel and can be dropped here.
+            Image(nsImage: NSApp.applicationIconImage ?? NSImage())
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: DockItemLayout.iconSide(for: configuration), height: DockItemLayout.iconSide(for: configuration))
+                .saturation(dropInsertionIndex == nil ? 0.4 : 1)
+                .opacity(dropInsertionIndex == nil ? 0.55 : 1)
             Text(t(.dockMini))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
