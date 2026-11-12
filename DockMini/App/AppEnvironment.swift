@@ -36,6 +36,7 @@ final class AppEnvironment: ObservableObject {
     private var previousFrontmostProcessIdentifier: Int32?
     private var permissionStatusRefreshTask: Task<Void, Never>?
     private var permissionPromptHintTask: Task<Void, Never>?
+    private var pinnedTitleRefreshTask: Task<Void, Never>?
 
     init() {
         if let data = UserDefaults.standard.data(forKey: "dockMini.configuration"),
@@ -143,6 +144,7 @@ final class AppEnvironment: ObservableObject {
 
     func startDockPanel() {
         dockController.start()
+        startPinnedTitleRefresh()
         guard !pinningWasRequested else { return }
         pinningWasRequested = true
         refreshPermissionStatuses()
@@ -349,6 +351,51 @@ final class AppEnvironment: ObservableObject {
                     return
                 }
             }
+        }
+    }
+
+    /// Keeps pinned titles current when a window retitles itself. Only titles and bounds change here; availability
+    /// and membership are never altered by this refresh.
+    private func startPinnedTitleRefresh() {
+        guard pinnedTitleRefreshTask == nil else { return }
+        pinnedTitleRefreshTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(2))
+                } catch {
+                    return
+                }
+                guard let self else { return }
+                self.refreshPinnedTitles()
+            }
+        }
+    }
+
+    private func refreshPinnedTitles() {
+        var changed = false
+        for index in pinnedWindows.indices {
+            guard pinnedWindows[index].availability == .available,
+                  let processIdentifier = pinnedWindows[index].processIdentifier,
+                  let runtimeWindowID = pinnedWindows[index].runtimeWindowID
+            else { continue }
+            let stored = WindowCandidate(
+                windowID: runtimeWindowID,
+                processIdentifier: processIdentifier,
+                bundleIdentifier: pinnedWindows[index].bundleIdentifier,
+                title: pinnedWindows[index].title,
+                ownerName: nil,
+                bounds: pinnedWindows[index].bounds ?? .zero
+            )
+            guard let current = windowDiscovery.currentCandidate(matching: stored) else { continue }
+            // Keep the last known title when neither source reports one, rather than falling back to the app name.
+            if let title = current.title ?? windowDiscovery.liveTitle(for: current), title != pinnedWindows[index].title {
+                pinnedWindows[index].title = title
+                changed = true
+            }
+            pinnedWindows[index].bounds = current.bounds
+        }
+        if changed {
+            dockController.updatePinnedWindows(pinnedWindows)
         }
     }
 
@@ -579,6 +626,8 @@ final class AppEnvironment: ObservableObject {
     }
 
     func shutdown() {
+        pinnedTitleRefreshTask?.cancel()
+        pinnedTitleRefreshTask = nil
         permissionStatusRefreshTask?.cancel()
         permissionStatusRefreshTask = nil
         pinningWasRequested = false

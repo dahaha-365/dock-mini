@@ -144,6 +144,22 @@ final class WindowDiscoveryService: WindowDiscovering {
         currentCandidate(matching: candidate) != nil
     }
 
+    func liveTitle(for candidate: WindowCandidate) -> String? {
+        guard AXIsProcessTrusted() else { return nil }
+        var windowsReference: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            AXUIElementCreateApplication(pid_t(candidate.processIdentifier)),
+            kAXWindowsAttribute as CFString,
+            &windowsReference
+        ) == .success, let windows = windowsReference as? [AXUIElement] else { return nil }
+        let matches = windows.filter { window in
+            accessibilityBounds(of: window).map { WindowCandidateResolver.boundsMatch($0, candidate.bounds) } ?? false
+        }
+        // Several windows with the same frame cannot be told apart by frame, so no title is reported for them.
+        guard matches.count == 1 else { return nil }
+        return accessibilityTitle(of: matches[0])
+    }
+
     func currentCandidate(matching candidate: WindowCandidate) -> WindowCandidate? {
         guard let rows = CGWindowListCopyWindowInfo(
             [.optionAll, .excludeDesktopElements],

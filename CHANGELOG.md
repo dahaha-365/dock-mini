@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Update pinned window titles in the Dock panel when a window retitles itself. Titles are checked every two seconds and never change a pinned item's availability; when the system hides a title, the Accessibility title is used.
 - Turn a pinned item into a re-bindable saved entry when its app exits, so an app update no longer leaves it stuck at "App closed"; bind it again automatically when the app relaunches, or choose a window.
 - Refresh a pinned item's stored title and bounds from the live window on each revalidation, so a changed window title no longer leaves stale values behind.
 - Name the app and window in the pinned toast, falling back to "Untitled" when a window has no title.

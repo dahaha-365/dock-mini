@@ -9,6 +9,8 @@ protocol WindowDiscovering {
     func isCurrent(_ candidate: WindowCandidate) -> Bool
     /// The live window with the same runtime identity (window ID, process, app), carrying its current title and bounds.
     func currentCandidate(matching candidate: WindowCandidate) -> WindowCandidate?
+    /// Title from Accessibility for the window at the candidate's frame, used when CoreGraphics hides titles.
+    func liveTitle(for candidate: WindowCandidate) -> String?
     func restoreWindowPosition(_ candidate: WindowCandidate) async -> Bool
 }
 
