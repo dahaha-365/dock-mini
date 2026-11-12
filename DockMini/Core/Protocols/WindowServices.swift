@@ -7,6 +7,8 @@ protocol WindowDiscovering {
     func allSessionWindowCandidates() async throws -> [WindowCandidate]
     func candidate(at point: CGPoint, excludingProcessID: Int32) -> WindowCandidate?
     func isCurrent(_ candidate: WindowCandidate) -> Bool
+    /// The live window with the same runtime identity (window ID, process, app), carrying its current title and bounds.
+    func currentCandidate(matching candidate: WindowCandidate) -> WindowCandidate?
     func restoreWindowPosition(_ candidate: WindowCandidate) async -> Bool
 }
 

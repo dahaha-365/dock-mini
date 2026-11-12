@@ -656,8 +656,12 @@ final class AppEnvironment: ObservableObject {
     private func handleWindowLifecycle(_ event: WindowLifecycleEvent) {
         switch event {
         case let .processTerminated(processIdentifier, _):
+            // The window identity dies with the process (an app update or quit), so the item becomes a saved entry
+            // for its app again. It can be re-bound when the app runs again, or the user can choose a window.
             for index in pinnedWindows.indices where pinnedWindows[index].processIdentifier == processIdentifier {
-                pinnedWindows[index].availability = .ownerTerminated
+                pinnedWindows[index].processIdentifier = nil
+                pinnedWindows[index].runtimeWindowID = nil
+                pinnedWindows[index].availability = .needsReattachment
             }
             if pinnedWindows.contains(where: { $0.processIdentifier == processIdentifier && $0.id == dockController.activePreviewWindowID }) {
                 dockController.stopActivePreview()
@@ -682,9 +686,16 @@ final class AppEnvironment: ObservableObject {
                     ownerName: nil,
                     bounds: pinnedWindows[index].bounds ?? .zero
                 )
+                // Identity is the window ID, process and app; the title may change while the window stays the same.
+                // Refresh the stored title and bounds from the live window so later fallbacks use current values.
+                let current = windowDiscovery.currentCandidate(matching: candidate)
+                if let current {
+                    pinnedWindows[index].title = current.title
+                    pinnedWindows[index].bounds = current.bounds
+                }
                 pinnedWindows[index].availability = PinnedWindowAvailabilityResolver.resolve(
                     isProcessRunning: windowDiscovery.isProcessRunning(pid),
-                    isWindowCurrent: windowDiscovery.isCurrent(candidate)
+                    isWindowCurrent: current != nil
                 )
                 if pinnedWindows[index].availability != .available,
                    pinnedWindows[index].id == dockController.activePreviewWindowID {
@@ -694,6 +705,10 @@ final class AppEnvironment: ObservableObject {
         }
         dockController.updatePinnedWindows(pinnedWindows)
         updatePersistenceState()
+        // An app that just launched again (for example after an update) may offer a single window to bind.
+        if case .workspaceChanged = event {
+            autoReattachUnambiguousSavedWindows()
+        }
         autoReattachUnambiguousSavedWindows()
     }
 

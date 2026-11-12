@@ -141,12 +141,16 @@ final class WindowDiscoveryService: WindowDiscovering {
     }
 
     func isCurrent(_ candidate: WindowCandidate) -> Bool {
+        currentCandidate(matching: candidate) != nil
+    }
+
+    func currentCandidate(matching candidate: WindowCandidate) -> WindowCandidate? {
         guard let rows = CGWindowListCopyWindowInfo(
             [.optionAll, .excludeDesktopElements],
             kCGNullWindowID
-        ) as? [[String: Any]] else { return false }
+        ) as? [[String: Any]] else { return nil }
         let current = rows.compactMap(makeCandidate(from:))
-        return WindowCandidateResolver.isCurrent(candidate, among: current)
+        return WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current)
     }
 
     func restoreWindowPosition(_ candidate: WindowCandidate) async -> Bool {
