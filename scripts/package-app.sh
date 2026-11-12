@@ -20,7 +20,7 @@ rm -rf "$APP"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 cp "$BIN" "$CONTENTS/MacOS/DockMini"
 cp "$ROOT/DockMini/Resources/Info.plist" "$CONTENTS/Info.plist"
-cp "$ROOT/DockMini/Resources/DockMiniIcon.icns" "$CONTENTS/Resources/DockMiniIcon.icns"
+cp "$ROOT/DockMini/Resources/DockMini.icns" "$CONTENTS/Resources/DockMini.icns"
 chmod +x "$CONTENTS/MacOS/DockMini"
 
 if [[ -n "${CODE_SIGN_IDENTITY:-}" ]]; then
