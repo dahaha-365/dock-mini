@@ -9,7 +9,7 @@ Pinned windows can already be reordered by dragging an item onto another item, a
 
 ## Decision
 
-Use a single global-coordinate SwiftUI drag gesture on each pinned item. On each update, compare the pointer against measured item frames and reorder through the existing callback when it crosses another item. When the gesture ends, compare the current global mouse location with the Dock Mini panel frame; invoke the existing remove callback only if released outside. This removes the exact pinned entry through the established cleanup path. A release inside the panel, including after reordering onto another item, does not remove it.
+Use a high-priority global-coordinate SwiftUI drag gesture on each pinned item icon so a recognized drag wins over the button's tap-to-activate action. On each update, compare the pointer against measured item frames and reorder through the existing callback when it crosses another item. When the gesture ends, compare the current global mouse location with the Dock Mini panel frame; invoke the existing remove callback only if released outside. This removes the exact pinned entry through the established cleanup path. A release inside the panel, including after reordering onto another item, does not remove or activate a window.
 
 ## Alternatives
 

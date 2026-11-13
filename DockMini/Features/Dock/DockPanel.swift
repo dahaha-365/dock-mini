@@ -6,6 +6,7 @@ final class DockPanel: NSPanel {
     private var isApplyingProgrammaticFrame = false
     private var programmaticFrameGeneration: UInt64 = 0
     private var lastProgrammaticFrame: NSRect?
+    private(set) var isPanelMoveInProgress = false
     var onPointerEntered: (() -> Void)?
     var onPointerExited: (() -> Void)?
     var onPreviewEntered: ((PinnedWindow) -> Void)?
@@ -120,6 +121,15 @@ final class DockPanel: NSPanel {
         hostingView.updatePanelConfiguration(configuration)
     }
 
+    func setPanelMoveInProgress(_ isMoving: Bool) {
+        isPanelMoveInProgress = isMoving
+        if isMoving {
+            NSCursor.closedHand.set()
+        } else {
+            hostingView.updateCursorAtMouseLocation()
+        }
+    }
+
     func itemScreenFrame(for id: UUID) -> CGRect? {
         guard let frame = itemFrames[id] else { return nil }
         let hitFrame = DockItemLayout.hitFrame(forItemFrame: frame, configuration: hostingView.panelConfiguration)
@@ -218,6 +228,10 @@ private final class DockPanelHostingView: NSHostingView<DockPanelContent> {
     func updatePanelConfiguration(_ configuration: DockConfiguration) {
         panelConfiguration = configuration
         updateResizeViewConfiguration()
+    }
+
+    func updateCursorAtMouseLocation() {
+        resizeView.updateCursorAtMouseLocation()
     }
 
     private func updateResizeViewConfiguration() {
@@ -378,7 +392,9 @@ private struct DockPanelContent: View {
                 let adaptiveIconSize = DockItemLayout.iconSide(for: configuration)
                 Button {
                     // Not using .disabled: it would also disable the hover actions overlaid on this item.
-                    guard window.availability == .available else { return }
+                    guard window.availability == .available,
+                          draggedWindowID != window.id
+                    else { return }
                     onActivateWindow(window)
                 } label: {
                     appIcon(for: window)
@@ -387,6 +403,22 @@ private struct DockPanelContent: View {
                         .frame(width: adaptiveIconSize, height: adaptiveIconSize)
                         .opacity(window.availability == .available ? 1 : 0.45)
                         .frame(width: itemSize.width, height: itemSize.height)
+                        .highPriorityGesture(
+                            DragGesture(minimumDistance: 8, coordinateSpace: .named("dockPanel"))
+                                .onChanged { value in
+                                    dragTranslation = value.translation
+                                    reorderDraggedWindow(window.id, at: value.location)
+                                }
+                                .onEnded { _ in
+                                    onDragEnded(window)
+                                    withAnimation(.easeOut(duration: 0.12)) {
+                                        draggedWindowID = nil
+                                        dragStartIndex = nil
+                                        dragTranslation = .zero
+                                    }
+                                    lastReorderTargetID = nil
+                                }
+                        )
                 }
                 .buttonStyle(.plain)
                 .overlay {
@@ -428,22 +460,6 @@ private struct DockPanelContent: View {
                         )
                     }
                 }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 8, coordinateSpace: .named("dockPanel"))
-                        .onChanged { value in
-                            dragTranslation = value.translation
-                            reorderDraggedWindow(window.id, at: value.location)
-                        }
-                        .onEnded { _ in
-                            onDragEnded(window)
-                            withAnimation(.easeOut(duration: 0.12)) {
-                                draggedWindowID = nil
-                                dragStartIndex = nil
-                                dragTranslation = .zero
-                            }
-                            lastReorderTargetID = nil
-                        }
-                )
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
                 .offset(dragOffset(for: window.id))
                 .zIndex(draggedWindowID == window.id ? 1 : 0)
@@ -628,11 +644,25 @@ private final class DockPanelResizeView: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
-        if activeHandle == nil { NSCursor.arrow.set() }
+        guard activeHandle == nil else { return }
+        if (window as? DockPanel)?.isPanelMoveInProgress == true {
+            NSCursor.closedHand.set()
+        } else {
+            NSCursor.arrow.set()
+        }
     }
 
     override func mouseMoved(with event: NSEvent) {
         updateCursor(at: convert(event.locationInWindow, from: nil))
+    }
+
+    func updateCursorAtMouseLocation() {
+        guard let window else {
+            NSCursor.arrow.set()
+            return
+        }
+        let pointInWindow = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        updateCursor(at: convert(pointInWindow, from: nil))
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -687,6 +717,10 @@ private final class DockPanelResizeView: NSView {
     }
 
     private func updateCursor(at point: NSPoint) {
+        if (window as? DockPanel)?.isPanelMoveInProgress == true {
+            NSCursor.closedHand.set()
+            return
+        }
         guard activeHandle == nil, let handle = handle(at: point) else {
             NSCursor.arrow.set()
             return
@@ -755,6 +789,7 @@ private struct DockPanelMoveView: NSViewRepresentable {
             guard let window else { return }
             window.trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: NSEvent.foreverDuration, mode: .eventTracking) { [weak self] trackedEvent, stop in
                 guard let self, let trackedEvent else {
+                    self?.finishMoving()
                     stop.pointee = true
                     return
                 }
@@ -780,8 +815,8 @@ private struct DockPanelMoveView: NSViewRepresentable {
                 // Measure from the pointer position at the moment the panel starts moving. The panel's start frame is
                 // captured at the same instant, so the pointer and the panel share one baseline and no distance is lost.
                 initialMouseLocation = mouseLocation
+                (window as? DockPanel)?.setPanelMoveInProgress(true)
                 onMoveDragStarted?()
-                NSCursor.closedHand.set()
                 return
             }
             guard let initialMouseLocation else { return }
@@ -800,7 +835,7 @@ private struct DockPanelMoveView: NSViewRepresentable {
             initialMouseLocation = nil
             mouseDownTime = nil
             isMovingPanel = false
-            NSCursor.arrow.set()
+            (window as? DockPanel)?.setPanelMoveInProgress(false)
             onMovePanel?(.zero)
         }
 
