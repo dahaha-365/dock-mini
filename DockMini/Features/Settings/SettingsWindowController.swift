@@ -34,9 +34,12 @@ final class SettingsWindowController: NSWindowController {
         window.minSize = NSSize(width: 500, height: 420)
         window.title = DockStrings.text(.settingsTitle, language: environment.configuration.language)
         window.isReleasedWhenClosed = false
-        window.contentViewController = NSHostingController(
+        let hostingController = NSHostingController(
             rootView: SettingsView().environmentObject(environment)
         )
+        // Keep SwiftUI's content-fitting behavior from resizing the NSWindow back to its intrinsic form height.
+        hostingController.sizingOptions = []
+        window.contentViewController = hostingController
         super.init(window: window)
         window.delegate = self
         window.center()

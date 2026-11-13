@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Keep the custom HTML footer inside the Settings form's scroll area and prevent NSHostingController from overriding the requested window height.
 - Increase the Settings window default height by 1.6x, capped to stay on-screen, and render the source-controlled `DockMini/Resources/SettingsFooter.html` in a borderless footer bundled with the app.
 - Show the Dock Mini app icon, muted, in the empty Dock panel instead of the generic window symbol; it brightens when a window is dragged over the panel.
 - Update pinned window titles in the Dock panel when a window retitles itself. Titles are checked every two seconds and never change a pinned item's availability; when the system hides a title, the Accessibility title is used.

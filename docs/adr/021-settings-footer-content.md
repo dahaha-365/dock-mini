@@ -9,7 +9,7 @@ The user wants a customizable-looking area at the bottom of Settings without a b
 
 ## Decision
 
-Maintain `DockMini/Resources/SettingsFooter.html` in source and copy it into `Contents/Resources/Settings/SettingsFooter.html` during app packaging. Display it in a transparent `WKWebView` below the grouped Settings form. Do not show file paths, edit/reveal controls, or a card border in Settings. Disable JavaScript and apply a restrictive content security policy: no network sources, data URLs only for images/fonts, and inline styles permitted. Increase the previous default Settings content height by 1.6x, but cap it to the visible screen area minus window chrome so the title bar and controls remain accessible.
+Maintain `DockMini/Resources/SettingsFooter.html` in source and copy it into `Contents/Resources/Settings/SettingsFooter.html` during app packaging. Display it in a transparent `WKWebView` as the final row in the grouped Settings form. Do not show file paths, edit/reveal controls, or a card border in Settings. Disable JavaScript and apply a restrictive content security policy: no network sources, data URLs only for images/fonts, and inline styles permitted. Increase the previous default Settings content height by 1.6x, but cap it to the visible screen area minus window chrome so the title bar and controls remain accessible.
 
 ## Alternatives
 
@@ -19,4 +19,4 @@ Maintain `DockMini/Resources/SettingsFooter.html` in source and copy it into `Co
 
 ## Consequences
 
-Content changes require rebuilding and repackaging the app. The bundled footer remains local and static; scripts and remote resources do not work. The fixed-height HTML region can scroll internally; the settings form continues to use the remaining space. On short screens the requested 1.6x window height is capped to keep the window accessible.
+Content changes require rebuilding and repackaging the app. The bundled footer remains local and static; scripts and remote resources do not work. The footer scrolls with the settings form, which keeps the content reachable without a separate fixed panel. On short screens the requested 1.6x window height is capped to keep the window accessible.
