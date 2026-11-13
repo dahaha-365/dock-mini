@@ -12,13 +12,20 @@ final class SettingsWindowController: NSWindowController {
 
     init(environment: AppEnvironment) {
         self.environment = environment
-        let screenHeight = NSScreen.main?.frame.height ?? 900
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        let screenHeight = screen?.frame.height ?? 900
+        let maximumContentHeight = screen.map {
+            $0.visibleFrame.height - SettingsWindowSizing.visibleFrameAllowance
+        }
         let window = NSWindow(
             contentRect: NSRect(
                 x: 0,
                 y: 0,
                 width: 560,
-                height: SettingsWindowSizing.defaultContentHeight(forScreenHeight: screenHeight)
+                height: SettingsWindowSizing.defaultContentHeight(
+                    forScreenHeight: screenHeight,
+                    maximumContentHeight: maximumContentHeight
+                )
             ),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
@@ -33,6 +40,13 @@ final class SettingsWindowController: NSWindowController {
         super.init(window: window)
         window.delegate = self
         window.center()
+        if let screen, window.frame.height > screen.visibleFrame.height {
+            // Keep the title bar reachable when the requested 1.6x height exceeds the visible screen.
+            var frame = window.frame
+            frame.origin.x = screen.visibleFrame.midX - frame.width / 2
+            frame.origin.y = screen.visibleFrame.maxY - frame.height
+            window.setFrameOrigin(frame.origin)
+        }
     }
 
     @available(*, unavailable)

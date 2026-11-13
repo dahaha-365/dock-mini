@@ -10,7 +10,7 @@ The app delegate acquires a nonblocking process-wide advisory lock during `appli
 - **Core/Models**: serializable configuration and pinned-window metadata.
 - **Core/Protocols**: interfaces for privileged OS services.
 - **Features**: Dock, Preview, Settings and MenuBar presentation/coordinators.
-- **Services**: AppKit, Accessibility, CoreGraphics, ScreenCaptureKit and persistence adapters.
+- **Services**: AppKit, Accessibility, CoreGraphics, ScreenCaptureKit, WebKit and persistence adapters.
 - **Tests**: pure model tests and opt-in real-system integration tests.
 
 ## Runtime identity versus persisted identity

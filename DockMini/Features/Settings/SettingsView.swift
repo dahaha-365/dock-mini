@@ -5,7 +5,8 @@ struct SettingsView: View {
     @State private var isRecordingPinShortcut = false
 
     var body: some View {
-        Form {
+        VStack(spacing: 0) {
+            Form {
             Section(t(.generalSection)) {
                 Picker(t(.language), selection: Binding(
                     get: { environment.configuration.language },
@@ -216,12 +217,17 @@ struct SettingsView: View {
                 }
             }
         }
+            .formStyle(.grouped)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(SettingsScrollBounceBehavior())
+
+            SettingsFooterContentView()
+        }
+        .frame(minWidth: 500, idealWidth: 560, minHeight: 420)
+        .background(Color(nsColor: .windowBackgroundColor))
         .onChange(of: isRecordingPinShortcut) { isRecording in
             environment.setPinShortcutRecording(isRecording)
         }
-        .formStyle(.grouped)
-        .frame(minWidth: 500, idealWidth: 560, minHeight: 420)
-        .modifier(SettingsScrollBounceBehavior())
         .onAppear {
             environment.refreshPermissionStatusAndRetry()
         }
