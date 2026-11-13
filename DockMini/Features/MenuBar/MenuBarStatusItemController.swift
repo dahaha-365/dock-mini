@@ -64,6 +64,8 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
     private func refreshMenu() {
         clearPinnedRowHighlight()
         menu.removeAllItems()
+        menu.addItem(NSMenuItem(title: text(.showDockPanel), action: #selector(showDockPanel), keyEquivalent: "").configured(target: self))
+
         let shortcut = environment.configuration.pinShortcut
         let addItem = NSMenuItem(
             title: text(.addActiveWindow),
@@ -89,7 +91,6 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: text(.showDockPanel), action: #selector(showDockPanel), keyEquivalent: "").configured(target: self))
         menu.addItem(NSMenuItem(title: text(.settings), action: #selector(showSettings), keyEquivalent: ",").configured(target: self))
         menu.addItem(NSMenuItem(title: text(.quit), action: #selector(quit), keyEquivalent: "q").configured(target: self))
     }
