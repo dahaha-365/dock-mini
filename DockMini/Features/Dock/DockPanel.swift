@@ -180,12 +180,13 @@ private final class DockPanelHostingView: NSHostingView<DockPanelContent> {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let pointInHostingView = superview.map { convert(point, from: $0) } ?? point
-        // Pinned items come first so the resize zone never shrinks an icon's hit area on thin panels.
-        if itemHitFrames.contains(where: { $0.contains(pointInHostingView) }) {
-            return super.hitTest(point)
-        }
+        // Keep the resize band's size unchanged and route it first. On thin panels it may overlap an icon's
+        // pointer region; the resize view must receive the event to update the cursor and begin resizing.
         if resizeView.hitTest(pointInHostingView) != nil {
             return resizeView
+        }
+        if itemHitFrames.contains(where: { $0.contains(pointInHostingView) }) {
+            return super.hitTest(point)
         }
         if let moveView = findMoveView(in: self),
            moveView.isMoveHit(at: pointInHostingView, in: self) {
@@ -592,8 +593,8 @@ private final class DockPanelResizeView: NSView {
     override func updateTrackingAreas() {
         if let tracking { removeTrackingArea(tracking) }
         tracking = NSTrackingArea(
-            rect: .zero,
-            options: [.cursorUpdate, .mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            rect: bounds,
+            options: [.cursorUpdate, .mouseMoved, .mouseEnteredAndExited, .activeAlways],
             owner: self
         )
         if let tracking { addTrackingArea(tracking) }

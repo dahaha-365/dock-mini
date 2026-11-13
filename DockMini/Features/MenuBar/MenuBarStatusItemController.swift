@@ -48,10 +48,16 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
 
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
-        let appIcon = NSApp.applicationIconImage?.copy() as? NSImage
-        appIcon?.size = NSSize(width: 18, height: 18)
-        appIcon?.isTemplate = false
-        button.image = appIcon
+        let templateURL = Bundle.main.url(
+            forResource: "DockMini-Template@2x",
+            withExtension: "png",
+            subdirectory: "MenuBar"
+        )
+        let statusIcon = templateURL.flatMap(NSImage.init(contentsOf:))
+            ?? (NSApp.applicationIconImage?.copy() as? NSImage)
+        statusIcon?.size = NSSize(width: 18, height: 18)
+        statusIcon?.isTemplate = templateURL != nil
+        button.image = statusIcon
         button.toolTip = "Dock Mini"
     }
 

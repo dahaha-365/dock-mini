@@ -33,9 +33,9 @@ final class WindowCaptureService: WindowCapturing {
         let target = content.windows[index]
         let filter = SCContentFilter(desktopIndependentWindow: target)
         let configuration = SCStreamConfiguration()
-        let ratio = max(target.frame.width / max(target.frame.height, 1), 0.2)
-        configuration.width = max(1, min(640, Int(480 * ratio)))
-        configuration.height = 480
+        let captureSize = WindowCaptureResolution.size(for: target.frame)
+        configuration.width = Int(captureSize.width)
+        configuration.height = Int(captureSize.height)
         configuration.showsCursor = false
 
         return try await withCheckedThrowingContinuation { continuation in
@@ -89,9 +89,9 @@ final class WindowCaptureService: WindowCapturing {
 
             let filter = SCContentFilter(desktopIndependentWindow: shareableWindow)
             let configuration = SCStreamConfiguration()
-            let aspectRatio = max(shareableWindow.frame.width / max(shareableWindow.frame.height, 1), 0.2)
-            configuration.width = max(1, min(640, Int(480 * aspectRatio)))
-            configuration.height = 480
+            let captureSize = WindowCaptureResolution.size(for: shareableWindow.frame)
+            configuration.width = Int(captureSize.width)
+            configuration.height = Int(captureSize.height)
             configuration.minimumFrameInterval = CMTime(value: 1, timescale: 6)
             configuration.queueDepth = 2
             configuration.showsCursor = false

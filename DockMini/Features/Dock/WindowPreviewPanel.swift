@@ -159,6 +159,7 @@ struct WindowPreviewContent: View {
                     Image(decorative: image, scale: 1)
                         .resizable()
                         .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
                         .frame(width: imageSize.width, height: imageSize.height)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: onActivateWindow)
@@ -178,7 +179,9 @@ struct WindowPreviewContent: View {
                     .frame(width: imageSize.width, height: imageSize.height)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Keep this region exactly the size computed for the image. Expanding it to all remaining
+            // space leaves material-colored bars around portrait or otherwise height-constrained previews.
+            .frame(width: imageSize.width, height: imageSize.height)
         }
         .padding(WindowPreviewGeometry.contentPadding)
         .frame(width: panelSize.width, height: panelSize.height)

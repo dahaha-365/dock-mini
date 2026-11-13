@@ -20,7 +20,8 @@ struct SettingsAboutView: View {
                 .frame(width: 40, height: 40)
                 .accessibilityLabel("Dock Mini")
 
-            Text("© \(Calendar.current.component(.year, from: Date())) Dock Mini")
+            let year = String(Calendar.current.component(.year, from: Date()))
+            Text("© \(year) Dock Mini")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text("\(DockStrings.text(.version, language: environment.configuration.language)) \(appVersion)")

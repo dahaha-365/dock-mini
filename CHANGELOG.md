@@ -4,9 +4,11 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
-- Increase the Settings window minimum content height to 620 points where screen space allows, with a 420-point floor on shorter displays.
-- Keep the 1.6x Settings default height and scroll the native footer with the form.
-- Replace the Settings HTML/WebKit footer with the centered Dock Mini app icon and copyright/version information.
+- Increase the Settings window's minimum content height to 620 points where screen space allows, with a 420-point floor on shorter displays.
+- Increase the Settings window default height by 1.6x, capped to stay on-screen, and render the source-controlled `DockMini/Resources/SettingsFooter.html` as a borderless row inside the form's scroll area.
+- Route resize-band pointer hits to the resize view before icon views so overlapping icon hit regions do not suppress resize cursor updates. The resize-band dimensions are unchanged.
+- Avoid upscaling small target windows in ScreenCaptureKit's capture buffer; capture at source size or downscale to the 640×480 limit while preserving the window aspect ratio.
+- Preserve the target window's aspect ratio in ScreenCaptureKit output for both still and live previews instead of forcing a 4:3 capture buffer, preventing capture-level letterboxing that appeared as blank or black preview areas.
 - Show the Dock Mini app icon, muted, in the empty Dock panel instead of the generic window symbol; it brightens when a window is dragged over the panel.
 - Update pinned window titles in the Dock panel when a window retitles itself. Titles are checked every two seconds and never change a pinned item's availability; when the system hides a title, the Accessibility title is used.
 - Turn a pinned item into a re-bindable saved entry when its app exits, so an app update no longer leaves it stuck at "App closed"; bind it again automatically when the app relaunches, or choose a window.

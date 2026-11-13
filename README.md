@@ -45,7 +45,7 @@ The Swift Package executable is useful for development. For a distributable `.ap
 
 The script automatically uses the `Dock Mini Local Signing` identity when it is installed, otherwise it falls back to ad-hoc signing. Override identity selection with `CODE_SIGN_IDENTITY`; use the same identity and packaged app path when testing macOS privacy permissions. Ad-hoc signatures may cause macOS to forget grants after rebuilds. See `docs/release.md` for details. Signing and notarization for distribution remain separate release steps.
 
-The app icon source artwork is in `DockMini/Resources/DockMiniIcon.svg`; its PNG preview and multi-resolution ICNS are generated alongside it and included in packaged app bundles. Only one Dock Mini process may run at a time; a second launch exits without opening another panel or menu-bar item.
+The app icon source artwork is in `DockMini/Resources/Sources/DockMini-AppIcon.svg`; `DockMini.icns` is included in packaged app bundles. The menu-bar template icon is in `DockMini/Resources/MenuBar/`. Only one Dock Mini process may run at a time; a second launch exits without opening another panel or menu-bar item.
 
 ## Agent entry point
 
