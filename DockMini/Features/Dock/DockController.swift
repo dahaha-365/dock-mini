@@ -258,7 +258,11 @@ final class DockController: ObservableObject {
             beginMovingPanel()
         }
         guard let moveStartFrame else { return }
-        panel.setDockFrame(moveStartFrame.offsetBy(dx: translation.width, dy: -translation.height))
+        // The panel's content is unchanged while moving, so avoid requesting a redraw on every drag event.
+        panel.setDockFrame(
+            moveStartFrame.offsetBy(dx: translation.width, dy: -translation.height),
+            display: false
+        )
     }
 
     private func beginMovingPanel() {

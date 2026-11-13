@@ -141,13 +141,13 @@ final class DockPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    func setDockFrame(_ frame: NSRect, animationDuration: TimeInterval = 0) {
+    func setDockFrame(_ frame: NSRect, animationDuration: TimeInterval = 0, display: Bool = true) {
         programmaticFrameGeneration &+= 1
         let generation = programmaticFrameGeneration
         lastProgrammaticFrame = frame
         isApplyingProgrammaticFrame = true
         guard animationDuration > 0 else {
-            setFrame(frame, display: true)
+            setFrame(frame, display: display)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.programmaticFrameGeneration == generation else { return }
                 self.isApplyingProgrammaticFrame = false
@@ -160,7 +160,7 @@ final class DockPanel: NSPanel {
                 guard let self, self.programmaticFrameGeneration == generation else { return }
                 self.isApplyingProgrammaticFrame = false
             }
-            animator().setFrame(frame, display: true)
+            animator().setFrame(frame, display: display)
         }
     }
 }

@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Improve Dock panel drag responsiveness by skipping per-event redraw requests while its content is unchanged.
 - Move Show Dock Panel to the first item in the menu-bar menu.
 - Increase the Settings window's minimum content height to 620 points where screen space allows, with a 420-point floor on shorter displays.
 - Increase the Settings window default height by 1.6x, capped to stay on-screen, and render the source-controlled `DockMini/Resources/SettingsFooter.html` as a borderless row inside the form's scroll area.

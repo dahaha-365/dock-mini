@@ -50,7 +50,7 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 - Diagnostics are copied only after explicit consent and contain versions and state counts only; do not include window titles, bundle identifiers, screenshots, or captured content.
 - Pin-time preview snapshots remain in memory only, are captured with ScreenCaptureKit and are discarded on removal, mode change, or app quit.
 - New and legacy configurations without an explicit preview mode default to pin-time screenshots; an explicit saved preview mode remains unchanged.
-- Moving Dock Mini uses supported AppKit window movement; resize handles modify the dock length/thickness without changing its display or edge unexpectedly.
+- Moving Dock Mini uses supported AppKit window movement and tracks the pointer without requesting a redraw of unchanged panel content on every drag event; resize handles modify the dock length/thickness without changing its display or edge unexpectedly.
 - While revealed, each short end resizes length, the exposed long edge resizes thickness, and its two exposed corners resize both. Explicit native cursor rectangles and matching hit zones cover the handles, including expanded left/right exposed-side strips; resize cursors appear only within these regions. Dragging blank panel material outside resize zones and window item content moves the panel after a 0.25-second long press; resizing never schedules auto-hide.
 - Pinned app icons are horizontally and vertically centered within their item cells for every dock orientation.
 - When a bottom-edge panel is hidden, it retracts below the display and slides upward from the bottom reveal strip; left/right-edge panels retract through their selected side.
