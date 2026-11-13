@@ -772,7 +772,9 @@ private struct DockPanelMoveView: NSViewRepresentable {
         }
 
         private func handleMove(at mouseLocation: NSPoint, timestamp: TimeInterval) {
-            guard let mouseDownTime, timestamp - mouseDownTime >= 0.25 else { return }
+            guard let mouseDownTime,
+                  DockPanelMoveThreshold.hasElapsed(since: mouseDownTime, at: timestamp)
+            else { return }
             if !isMovingPanel {
                 isMovingPanel = true
                 // Measure from the pointer position at the moment the panel starts moving. The panel's start frame is
