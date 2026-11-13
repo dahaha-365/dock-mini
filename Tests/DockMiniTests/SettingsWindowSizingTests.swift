@@ -14,10 +14,28 @@ final class SettingsWindowSizingTests: XCTestCase {
         )
     }
 
-    func testDefaultHeightNeverDropsBelowMinimum() {
+    func testDefaultHeightNeverDropsBelowAbsoluteMinimum() {
         XCTAssertEqual(
             SettingsWindowSizing.defaultContentHeight(forScreenHeight: 300, maximumContentHeight: 200),
-            SettingsWindowSizing.minimumContentHeight
+            SettingsWindowSizing.absoluteMinimumContentHeight
+        )
+    }
+
+    func testMinimumWindowHeightIs620PointsWhenScreenAllowsIt() {
+        XCTAssertEqual(
+            SettingsWindowSizing.minimumWindowContentHeight(maximumContentHeight: 800),
+            620
+        )
+    }
+
+    func testMinimumWindowHeightShrinksToFitShortScreens() {
+        XCTAssertEqual(
+            SettingsWindowSizing.minimumWindowContentHeight(maximumContentHeight: 540),
+            540
+        )
+        XCTAssertEqual(
+            SettingsWindowSizing.minimumWindowContentHeight(maximumContentHeight: 300),
+            420
         )
     }
 }

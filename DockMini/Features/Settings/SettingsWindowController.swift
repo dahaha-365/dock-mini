@@ -17,6 +17,9 @@ final class SettingsWindowController: NSWindowController {
         let maximumContentHeight = screen.map {
             $0.visibleFrame.height - SettingsWindowSizing.visibleFrameAllowance
         }
+        let windowMinimumContentHeight = SettingsWindowSizing.minimumWindowContentHeight(
+            maximumContentHeight: maximumContentHeight
+        )
         let window = NSWindow(
             contentRect: NSRect(
                 x: 0,
@@ -31,11 +34,12 @@ final class SettingsWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.minSize = NSSize(width: 500, height: 420)
+        window.minSize = NSSize(width: 500, height: windowMinimumContentHeight)
         window.title = DockStrings.text(.settingsTitle, language: environment.configuration.language)
         window.isReleasedWhenClosed = false
         let hostingController = NSHostingController(
-            rootView: SettingsView().environmentObject(environment)
+            rootView: SettingsView(minimumContentHeight: windowMinimumContentHeight)
+                .environmentObject(environment)
         )
         // Keep SwiftUI's content-fitting behavior from resizing the NSWindow back to its intrinsic form height.
         hostingController.sizingOptions = []

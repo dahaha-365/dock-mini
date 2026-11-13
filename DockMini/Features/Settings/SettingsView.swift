@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SettingsView: View {
+    let minimumContentHeight: CGFloat
+
     @EnvironmentObject private var environment: AppEnvironment
     @State private var isRecordingPinShortcut = false
 
@@ -223,7 +225,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 500, idealWidth: 560, minHeight: 420)
+        .frame(minWidth: 500, idealWidth: 560, minHeight: minimumContentHeight)
         .modifier(SettingsScrollBounceBehavior())
         .onChange(of: isRecordingPinShortcut) { isRecording in
             environment.setPinShortcutRecording(isRecording)

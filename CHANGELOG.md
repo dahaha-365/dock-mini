@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Increase the Settings window minimum content height to 620 points where screen space allows, with a 420-point floor on shorter displays.
 - Keep the 1.6x Settings default height and scroll the native footer with the form.
 - Replace the Settings HTML/WebKit footer with the centered Dock Mini app icon and copyright/version information.
 - Show the Dock Mini app icon, muted, in the empty Dock panel instead of the generic window symbol; it brightens when a window is dragged over the panel.
