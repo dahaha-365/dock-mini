@@ -1,6 +1,6 @@
 # ADR-021: Bundled HTML content in the Settings footer
 
-- Status: Accepted
+- Status: Superseded by ADR-022
 - Date: 2026-11-13
 
 ## Context

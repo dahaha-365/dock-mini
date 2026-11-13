@@ -23,8 +23,6 @@ cp "$BIN" "$CONTENTS/MacOS/DockMini"
 cp "$ROOT/DockMini/Resources/Info.plist" "$CONTENTS/Info.plist"
 cp "$ROOT/DockMini/Resources/DockMini.icns" "$CONTENTS/Resources/DockMini.icns"
 cp "$ROOT/DockMini/Resources/MenuBar/DockMini-Template@2x.png" "$CONTENTS/Resources/MenuBar/DockMini-Template@2x.png"
-mkdir -p "$CONTENTS/Resources/Settings"
-cp "$ROOT/DockMini/Resources/SettingsFooter.html" "$CONTENTS/Resources/Settings/SettingsFooter.html"
 chmod +x "$CONTENTS/MacOS/DockMini"
 
 if [[ -n "${CODE_SIGN_IDENTITY:-}" ]]; then

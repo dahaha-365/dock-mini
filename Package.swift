@@ -18,8 +18,7 @@ let package = Package(
                 .linkedFramework("ApplicationServices"),
                 .linkedFramework("CoreGraphics"),
                 .linkedFramework("ScreenCaptureKit"),
-                .linkedFramework("Carbon"),
-                .linkedFramework("WebKit")
+                .linkedFramework("Carbon")
             ]
         ),
         .testTarget(

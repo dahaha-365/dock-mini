@@ -2,7 +2,7 @@
 
 Dock Mini's Settings language selector changes app-owned interface text. macOS-owned permission dialogs and System Settings panes remain in the system's language.
 
-The Settings footer renders the bundled `DockMini/Resources/SettingsFooter.html` using WebKit. JavaScript is disabled and a content security policy blocks network resources; it adds no permission and sends no content over the network.
+The Settings footer is native SwiftUI, displaying the app icon, copyright year and bundle version. It adds no permission and accesses no window content or network resources.
 
 Dock Mini may require:
 
