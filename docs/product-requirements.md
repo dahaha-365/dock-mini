@@ -56,6 +56,8 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 - Pinned app icons are horizontally and vertically centered within their item cells for every dock orientation.
 - When a bottom-edge panel is hidden, it retracts below the display and slides upward from the bottom reveal strip; left/right-edge panels retract through their selected side.
 - A left/right-edge panel keeps a visible clearance from the adjacent top/bottom edge; a bottom-edge panel keeps clearance from both left/right ends. Drag resizing keeps the edge opposite the dragged handle anchored, so the panel follows the cursor while the other edge remains stationary.
+- Display reconnect, wake, and login-driven system window moves must restore the saved normalized dock position without rewriting it; this applies to left, right, and bottom edges.
+- The preview panel uses the standard macOS body text style for its app and window titles. Window-title capsules use a dark contrasting fill in light appearance and a light fill in dark appearance.
 - The menu-bar pinned-window list shows each app icon and title, with a compact red close icon on the same row; do not use a trash icon or a separate remove menu item.
 - The menu-bar menu puts “Show Dock Panel” first, followed by Add Active Window and any pinned-window rows; Settings and Quit remain at the end.
 - Settings lets users select Simplified Chinese, Traditional Chinese, US English, French, German, Spanish, Japanese or Korean; the selection persists with Dock configuration and applies to Settings, menu-bar, panel, preview, and actionable status/dialog text.

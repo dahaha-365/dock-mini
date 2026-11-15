@@ -254,6 +254,92 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertEqual(snapped.minY, DockEdgeSnapResolver.edgeClearance, accuracy: 0.01)
     }
 
+    func testSystemDisplayRepositionKeepsSavedNormalizedPositionOnEveryEdge() {
+        let originalVisibleFrame = CGRect(x: 80, y: 45, width: 1200, height: 840)
+        let reopenedVisibleFrame = CGRect(x: 80, y: 70, width: 1200, height: 815)
+
+        for edge in [DockEdge.left, .right, .bottom] {
+            let configuration = DockConfiguration(edge: edge, edgePosition: 0.37)
+            let originalFrame = DockPanelGeometry.frame(
+                for: configuration,
+                in: originalVisibleFrame,
+                itemCount: 4
+            )
+            let restored = DockPanelGeometry.frame(
+                for: configuration,
+                in: reopenedVisibleFrame,
+                itemCount: 4
+            )
+            let repeatedRestore = DockPanelGeometry.frame(
+                for: configuration,
+                in: reopenedVisibleFrame,
+                itemCount: 4
+            )
+
+            XCTAssertEqual(
+                DockEdgeSnapResolver.normalizedPosition(for: originalFrame, edge: edge, in: originalVisibleFrame),
+                configuration.edgePosition,
+                accuracy: 0.001,
+                "edge: \(edge)"
+            )
+            XCTAssertEqual(restored, repeatedRestore, "edge: \(edge)")
+            XCTAssertEqual(
+                DockEdgeSnapResolver.normalizedPosition(for: restored, edge: edge, in: reopenedVisibleFrame),
+                configuration.edgePosition,
+                accuracy: 0.001,
+                "edge: \(edge)"
+            )
+        }
+    }
+
+    func testDockSnappingUsesActualAutoExpandedPanelLengthForEveryEdge() {
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1200, height: 900)
+        let itemCount = 8
+        let existing = DockConfiguration(edge: .left, dockLength: 360, edgePosition: 0.37)
+        let sideLength = DockPanelGeometry.panelLength(
+            for: existing,
+            itemCount: itemCount,
+            visibleFrame: visibleFrame
+        )
+
+        for edge in [DockEdge.left, .right, .bottom] {
+            let releasedFrame: CGRect
+            switch edge {
+            case .left:
+                releasedFrame = CGRect(x: visibleFrame.minX, y: 180, width: 68, height: sideLength)
+            case .right:
+                releasedFrame = CGRect(x: visibleFrame.maxX - 68, y: 180, width: 68, height: sideLength)
+            case .bottom:
+                releasedFrame = CGRect(x: 220, y: visibleFrame.minY, width: 748, height: 68)
+            }
+
+            let expected = DockEdgeSnapResolver.snappedFrame(
+                for: releasedFrame,
+                edge: edge,
+                configuration: existing,
+                in: visibleFrame,
+                itemCount: itemCount
+            )
+            let snappedConfiguration = DockEdgeSnapResolver.configuration(
+                from: releasedFrame,
+                existing: existing,
+                edge: edge,
+                visibleFrame: visibleFrame,
+                itemCount: itemCount
+            )
+            let actual = DockPanelGeometry.frame(
+                for: snappedConfiguration,
+                in: visibleFrame,
+                itemCount: itemCount
+            )
+
+            XCTAssertEqual(actual.minX, expected.minX, accuracy: 0.01, "edge: \(edge)")
+            XCTAssertEqual(actual.minY, expected.minY, accuracy: 0.01, "edge: \(edge)")
+            XCTAssertEqual(actual.width, expected.width, accuracy: 0.01, "edge: \(edge)")
+            XCTAssertEqual(actual.height, expected.height, accuracy: 0.01, "edge: \(edge)")
+        }
+    }
+
     func testPinnedWindowOrderMovesOnlyValidIndices() {
         let items = ["first", "second", "third"]
         XCTAssertEqual(PinnedWindowOrder.movingItem(in: items, from: 0, to: 2), ["second", "third", "first"])

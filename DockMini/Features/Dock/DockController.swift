@@ -208,7 +208,7 @@ final class DockController: ObservableObject {
         updateFrame(revealed: revealState.isRevealed, animate: false)
     }
 
-    /// Window moves that are not from a Dock Mini drag (for example, system moves) are settled after a short pause.
+    /// System-driven moves are restored from the persisted edge position after the display layout settles.
     private func panelMoved(to frame: CGRect) {
         panelMoveTask?.cancel()
         panelMoveTask = Task { @MainActor [weak self] in
@@ -218,7 +218,10 @@ final class DockController: ObservableObject {
                 return
             }
             guard let self, self.moveStartFrame == nil else { return }
-            self.snapPanel(from: frame)
+            if let screen = self.panel?.screen ?? NSScreen.screens.first(where: { $0.frame.intersects(frame) }) {
+                self.targetScreen = screen
+            }
+            self.positionPanel()
         }
     }
 
@@ -234,7 +237,8 @@ final class DockController: ObservableObject {
             from: frame,
             existing: configuration,
             edge: edge,
-            visibleFrame: screen.visibleFrame
+            visibleFrame: screen.visibleFrame,
+            itemCount: pinnedWindows.count
         )
         let snapped = DockPanelGeometry.frame(
             for: configuration,
@@ -378,6 +382,8 @@ final class DockController: ObservableObject {
     }
 
     private func screenConfigurationChanged() {
+        panelMoveTask?.cancel()
+        panelMoveTask = nil
         if let targetScreen,
            !NSScreen.screens.contains(where: { Self.displayID(for: $0) == Self.displayID(for: targetScreen) }) {
             self.targetScreen = nil

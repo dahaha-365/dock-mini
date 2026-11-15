@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import XCTest
 @testable import DockMini
@@ -5,6 +6,16 @@ import XCTest
 final class WindowPreviewAnchorTests: XCTestCase {
     private let visibleFrame = CGRect(x: 0, y: 0, width: 1200, height: 800)
     private let dockFrame = CGRect(x: 300, y: 0, width: 600, height: 80)
+
+    func testPreviewHeaderReservesSpaceForTwoStandardBodyTextLines() {
+        let bodyFont = NSFont.preferredFont(forTextStyle: .body)
+        let lineHeight = bodyFont.ascender - bodyFont.descender + bodyFont.leading
+
+        XCTAssertGreaterThanOrEqual(
+            WindowPreviewGeometry.headerAreaHeight,
+            2 * lineHeight + 2
+        )
+    }
 
     func testBottomPreviewCentersOnIconMidline() {
         let anchor = CGRect(x: 420, y: 10, width: 84, height: 60)

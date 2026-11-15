@@ -9,7 +9,7 @@ enum WindowPreviewGeometry {
     /// Gap between the header and the image.
     static let headerSpacing = 8.0
     /// Fixed header box (app name line plus window title line), so the layout never depends on measuring text.
-    static let headerAreaHeight = 34.0
+    static let headerAreaHeight = 38.0
     /// Everything except the image area: padding, header box and the gap below it.
     static let chromeHeight = 2 * contentPadding + headerAreaHeight + headerSpacing
     static let screenMargin = 12.0

@@ -62,10 +62,17 @@ enum DockEdgeSnapResolver {
         for frame: CGRect,
         edge: DockEdge,
         configuration: DockConfiguration,
-        in visibleFrame: CGRect
+        in visibleFrame: CGRect,
+        itemCount: Int = 0
     ) -> CGRect {
-        let length = min(configuration.dockLength, edge == .bottom ? visibleFrame.width : visibleFrame.height)
-        let thickness = min(configuration.thickness, edge == .bottom ? visibleFrame.height : visibleFrame.width)
+        var targetConfiguration = configuration
+        targetConfiguration.edge = edge
+        let length = DockPanelGeometry.panelLength(
+            for: targetConfiguration,
+            itemCount: itemCount,
+            visibleFrame: visibleFrame
+        )
+        let thickness = min(targetConfiguration.thickness, edge == .bottom ? visibleFrame.height : visibleFrame.width)
         switch edge {
         case .left:
             let y = placedOrigin(frame.midY - length / 2, minimum: visibleFrame.minY, extent: visibleFrame.height, length: length)
@@ -112,15 +119,17 @@ enum DockEdgeSnapResolver {
         from frame: CGRect,
         existing: DockConfiguration,
         edge: DockEdge,
-        visibleFrame: CGRect
+        visibleFrame: CGRect,
+        itemCount: Int = 0
     ) -> DockConfiguration {
         var configuration = existing
         configuration.edge = edge
         configuration.edgePosition = normalizedPosition(for: snappedFrame(
             for: frame,
             edge: edge,
-            configuration: existing,
-            in: visibleFrame
+            configuration: configuration,
+            in: visibleFrame,
+            itemCount: itemCount
         ), edge: edge, in: visibleFrame)
         return configuration.validated()
     }

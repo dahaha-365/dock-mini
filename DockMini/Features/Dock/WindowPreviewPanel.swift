@@ -142,12 +142,12 @@ struct WindowPreviewContent: View {
             VStack(spacing: 2) {
                 if let appName {
                     Text(appName)
-                        .font(.caption.weight(.semibold))
+                        .font(.body.weight(.semibold))
                         .lineLimit(1)
                 }
                 if let windowTitle, !windowTitle.isEmpty {
                     Text(windowTitle)
-                        .font(.caption2)
+                        .font(.body)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -169,7 +169,7 @@ struct WindowPreviewContent: View {
                             .font(.largeTitle)
                             .foregroundStyle(.secondary)
                         Text(message ?? DockStrings.text(.previewUnavailable, language: language))
-                            .font(.caption)
+                            .font(.body)
                             .foregroundStyle(.secondary)
                         if showsSettingsButton {
                             Button(DockStrings.text(.screenRecordingSettings, language: language), action: onOpenScreenRecordingSettings)

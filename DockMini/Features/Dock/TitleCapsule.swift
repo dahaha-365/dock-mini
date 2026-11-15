@@ -4,6 +4,8 @@ import SwiftUI
 /// Hover title capsule: sized to its text up to a maximum width; longer titles scroll continuously like a marquee.
 /// Motion is computed per frame from the clock, not from SwiftUI animations, which the panel's root suppresses.
 struct TitleCapsule: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     let text: String
     let maximumWidth: CGFloat
     var verticalPadding: CGFloat = 2
@@ -15,6 +17,14 @@ struct TitleCapsule: View {
 
     private var textWidth: CGFloat {
         ceil((text as NSString).size(withAttributes: [.font: Self.font]).width)
+    }
+
+    private var capsuleBackground: Color {
+        colorScheme == .dark ? .white.opacity(0.82) : .black.opacity(0.68)
+    }
+
+    private var capsuleForeground: Color {
+        colorScheme == .dark ? .black : .white
     }
 
     private var label: some View {
@@ -50,6 +60,7 @@ struct TitleCapsule: View {
         }
         .padding(.horizontal, Self.horizontalPadding)
         .padding(.vertical, verticalPadding)
-        .background(.regularMaterial, in: Capsule())
+        .foregroundStyle(capsuleForeground)
+        .background(capsuleBackground, in: Capsule())
     }
 }
