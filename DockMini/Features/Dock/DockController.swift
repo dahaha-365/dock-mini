@@ -17,7 +17,10 @@ final class DockController: ObservableObject {
     private var previewImage: CGImage?
     private var previewMessage: String?
     private var activePreviewID: UUID?
-    private var pinnedSnapshots: [UUID: CGImage] = [:]
+    private var pinnedSnapshots = CostBoundedCache<UUID, CGImage>(
+        maximumCost: 32 * 1024 * 1024,
+        costOfValue: { $0.bytesPerRow * $0.height }
+    )
     private var pinnedSnapshotMessages: [UUID: String] = [:]
     /// Last known preview aspect ratio per window, so the panel is sized to that window while its next image loads.
     private var previewAspectRatios: [UUID: Double] = [:]
@@ -473,7 +476,7 @@ final class DockController: ObservableObject {
         let itemCountChanged = windows.count != pinnedWindows.count
         pinnedWindows = windows
         let activeIDs = Set(windows.map(\.id))
-        pinnedSnapshots = pinnedSnapshots.filter { activeIDs.contains($0.key) }
+        pinnedSnapshots.retainAll(keys: activeIDs)
         pinnedSnapshotMessages = pinnedSnapshotMessages.filter { activeIDs.contains($0.key) }
         previewAspectRatios = previewAspectRatios.filter { activeIDs.contains($0.key) }
         snapshotCaptureIDs.formIntersection(activeIDs)
@@ -499,7 +502,7 @@ final class DockController: ObservableObject {
             }
             return
         }
-        guard pinnedSnapshots[window.id] == nil,
+        guard pinnedSnapshots.value(for: window.id) == nil,
               snapshotCaptureIDs.insert(window.id).inserted
         else { return }
         guard let onCapturePinnedSnapshot else {
@@ -523,7 +526,7 @@ final class DockController: ObservableObject {
                 }
                 return
             }
-            self.pinnedSnapshots[window.id] = image
+            self.pinnedSnapshots.insert(image, for: window.id)
             self.previewAspectRatios[window.id] = Self.aspectRatio(of: image)
             self.pinnedSnapshotMessages.removeValue(forKey: window.id)
             if self.activePreviewID == window.id {
@@ -614,7 +617,7 @@ final class DockController: ObservableObject {
                 self.showPreviewPanel()
             }
             if self.configuration.previewMode == .pinnedSnapshot {
-                if let snapshot = self.pinnedSnapshots[window.id] {
+                if let snapshot = self.pinnedSnapshots.value(for: window.id) {
                     deliver(snapshot)
                 } else if let message = self.pinnedSnapshotMessages[window.id] {
                     self.previewMessage = message

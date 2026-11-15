@@ -4,6 +4,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Bound retained pin-time screenshots to a 32 MiB LRU and coalesce pending live-preview frames to the latest image.
 - Keep the closed-hand cursor visible throughout Dock panel moves and prevent icon-reorder drags from activating windows on release.
 - Reduce the Dock panel's blank-area move activation delay from 0.25 to 0.15 seconds while retaining the long-press guard.
 - Improve Dock panel drag responsiveness by skipping per-event redraw requests while its content is unchanged.

@@ -40,7 +40,7 @@ Activating an `NSRunningApplication` activates a process, not necessarily the ex
 
 ## Window preview
 
-Use ScreenCaptureKit to resolve a current `SCWindow` and capture with a desktop-independent window filter. Start capture only while a preview is visible. Stop streams on pointer exit, window close, permission loss and app termination. Avoid storing frame buffers beyond the preview lifecycle.
+Use ScreenCaptureKit to resolve a current `SCWindow` and capture with a desktop-independent window filter. Start capture only while a preview is visible. Stop streams on pointer exit, window close, permission loss and app termination. Coalesce output through a one-frame latest-value buffer before delivering it to the main thread, so a slow UI cannot accumulate stale `CGImage` frames. Keep pin-time images in a 32 MiB LRU cache and recapture an evicted image only when its preview is next requested.
 
 Dock reveal state must track pointer presence independently for the dock panel and preview panel. Entering the preview cancels a pending dock hide; leaving the preview schedules hide only when the pointer is also outside the dock. Keep preview-capture grace-period ownership separate from dock auto-hide state.
 

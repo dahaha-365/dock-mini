@@ -1,3 +1,4 @@
+import Foundation
 import CoreImage
 import CoreMedia
 import CoreVideo
@@ -147,6 +148,7 @@ final class WindowCaptureService: WindowCapturing {
 private final class WindowPreviewStreamOutput: NSObject, SCStreamOutput, SCStreamDelegate {
     let queue = DispatchQueue(label: "com.dockmini.preview.frames", qos: .userInitiated)
     private let context = CIContext(options: [.cacheIntermediates: false])
+    private let latestFrameBuffer = LatestFrameBuffer<CGImage>()
     private let onFrame: (CGImage?) -> Void
     private let onStreamFailure: () -> Void
 
@@ -160,13 +162,17 @@ private final class WindowPreviewStreamOutput: NSObject, SCStreamOutput, SCStrea
               CMSampleBufferIsValid(sampleBuffer),
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer)
         else { return }
-        let image = context.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: CGRect(
+        guard let image = context.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: CGRect(
             x: 0,
             y: 0,
             width: CVPixelBufferGetWidth(pixelBuffer),
             height: CVPixelBufferGetHeight(pixelBuffer)
-        ))
-        onFrame(image)
+        )) else { return }
+        guard latestFrameBuffer.offer(image) else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let latestFrame = self.latestFrameBuffer.takeLatest() else { return }
+            self.onFrame(latestFrame)
+        }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
