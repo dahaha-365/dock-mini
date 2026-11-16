@@ -10,8 +10,17 @@ enum WindowReattachmentResolver {
         for savedItem: PersistedPinnedWindow,
         among candidates: [WindowCandidate]
     ) -> [WindowCandidate] {
+        Self.candidates(forBundleIdentifier: savedItem.bundleIdentifier, among: candidates)
+    }
+
+    /// Returns every real-sized window from an app for explicit user selection.
+    /// Distinct windows may have identical bounds and must remain separate candidates.
+    static func candidates(
+        forBundleIdentifier bundleIdentifier: String,
+        among candidates: [WindowCandidate]
+    ) -> [WindowCandidate] {
         foregroundFirst(candidates.filter {
-            $0.bundleIdentifier == savedItem.bundleIdentifier && isRealWindow($0)
+            $0.bundleIdentifier == bundleIdentifier && isRealWindow($0)
         })
     }
 
@@ -20,20 +29,32 @@ enum WindowReattachmentResolver {
         matching accessibilityFrames: [CGRect],
         among candidates: [WindowCandidate]
     ) -> [WindowCandidate] {
-        var result: [WindowCandidate] = []
-        for frame in accessibilityFrames {
-            var matches = candidates.filter { WindowCandidateResolver.boundsMatch($0.bounds, frame) }
-            // Windows on other Spaces can share the exact frame of an on-screen window. The on-screen one is the
-            // window the Accessibility frame refers to; without a single such window the frame stays ambiguous.
-            if matches.count > 1 {
-                matches = matches.filter(\.isOnScreen)
-            }
-            guard matches.count == 1, let match = matches.first,
-                  !result.contains(where: { $0.windowID == match.windowID })
-            else { continue }
-            result.append(match)
+        let orderedFrames = accessibilityFrames.enumerated().sorted { lhs, rhs in
+            let lhsMatches = candidates.filter { WindowCandidateResolver.boundsMatch($0.bounds, lhs.element) }.count
+            let rhsMatches = candidates.filter { WindowCandidateResolver.boundsMatch($0.bounds, rhs.element) }.count
+            let lhsRank = lhsMatches == 0 ? Int.max : lhsMatches
+            let rhsRank = rhsMatches == 0 ? Int.max : rhsMatches
+            return lhsRank == rhsRank ? lhs.offset < rhs.offset : lhsRank < rhsRank
         }
-        return result
+        var availableCandidates = candidates
+        var result: [WindowCandidate] = []
+
+        for (_, frame) in orderedFrames {
+            guard !availableCandidates.isEmpty else { break }
+            let boundsMatches = availableCandidates.filter {
+                WindowCandidateResolver.boundsMatch($0.bounds, frame)
+            }
+            let onScreenMatches = boundsMatches.filter(\.isOnScreen)
+            let preferredCandidates = !onScreenMatches.isEmpty
+                ? onScreenMatches
+                : (!boundsMatches.isEmpty ? boundsMatches : availableCandidates)
+            guard let match = preferredCandidates.min(by: {
+                frameDistance($0.bounds, from: frame) < frameDistance($1.bounds, from: frame)
+            }) else { continue }
+            result.append(match)
+            availableCandidates.removeAll { $0.matchesRuntimeIdentity(of: match) }
+        }
+        return foregroundFirst(result)
     }
 
     static func foregroundFirst(_ candidates: [WindowCandidate]) -> [WindowCandidate] {
@@ -49,6 +70,13 @@ enum WindowReattachmentResolver {
 
     static func isRealWindow(_ candidate: WindowCandidate) -> Bool {
         candidate.bounds.width >= minimumWindowSide && candidate.bounds.height >= minimumWindowSide
+    }
+
+    private static func frameDistance(_ candidate: CGRect, from accessibilityFrame: CGRect) -> CGFloat {
+        abs(candidate.minX - accessibilityFrame.minX)
+            + abs(candidate.minY - accessibilityFrame.minY)
+            + abs(candidate.width - accessibilityFrame.width)
+            + abs(candidate.height - accessibilityFrame.height)
     }
 
     static func canReattach(

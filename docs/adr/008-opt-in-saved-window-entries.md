@@ -25,3 +25,9 @@ Saved entries cannot be used until explicitly reattached after launch. Users wit
 ## Amendment (2026-11-11)
 
 Restored entries bind automatically when their application currently exposes exactly one eligible window that passes the same runtime revalidation as manual selection (current window, unique runtime tuple, no duplicate pin). Titles are still never used for matching. When an application has zero or multiple eligible windows, the entry remains unresolved until the user chooses a window. Automatic binding runs at startup and on workspace activity; it adds no persisted data and no new permission.
+
+## Amendment (2026-11-16)
+
+Use the public Accessibility `kAXWindowsAttribute` list and standard-window subrole, when available, to determine the number of user-facing choices. Map each Accessibility frame to a distinct real-sized CoreGraphics window, preferring close frame matches and then the nearest remaining candidate; preserve separate runtime window IDs when several windows share bounds. If Accessibility is unavailable or provides no standard-window frames, fall back to all real-sized CoreGraphics windows for that app. This avoids offering helper windows when the AX list is useful while retaining Finder windows when AX/CoreGraphics frames do not match exactly. Revalidate the selected runtime tuple immediately before binding.
+
+Apple documents `kAXWindowsAttribute` as an array of an application's accessibility windows (available since macOS 10.2). There is no direct public Mission Control listing API. The AX list is app-provided and can be incomplete or unavailable for protected or non-cooperating apps, so CoreGraphics fallback and physical verification remain necessary.

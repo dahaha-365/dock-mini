@@ -60,9 +60,8 @@ final class WindowDiscoveryService: WindowDiscovering {
         return rows.compactMap(makeCandidate(from:))
     }
 
-    /// Windows of an app that Mission Control lists: Accessibility standard windows (including minimized and
-    /// other-space windows), matched to their CoreGraphics window IDs. Falls back to real-sized CG windows
-    /// when Accessibility is not trusted.
+    /// Uses the app's Accessibility standard-window count when available, mapping each entry to a distinct
+    /// real-sized CoreGraphics window. Falls back to all real-sized app windows if Accessibility is unavailable.
     func reattachableWindowCandidates(bundleIdentifier: String) -> [WindowCandidate] {
         guard let rows = CGWindowListCopyWindowInfo(
             [.optionAll, .excludeDesktopElements],
@@ -75,15 +74,20 @@ final class WindowDiscoveryService: WindowDiscovering {
             return WindowReattachmentResolver.foregroundFirst(realWindows)
         }
 
-        var result: [WindowCandidate] = []
+        var choices: [WindowCandidate] = []
         for processIdentifier in Set(realWindows.map(\.processIdentifier)) {
-            let standardFrames = standardWindowFrames(processIdentifier: processIdentifier)
-            result += WindowReattachmentResolver.standardWindowCandidates(
-                matching: standardFrames,
-                among: realWindows.filter { $0.processIdentifier == processIdentifier }
+            let processWindows = realWindows.filter { $0.processIdentifier == processIdentifier }
+            let frames = standardWindowFrames(processIdentifier: processIdentifier)
+            guard !frames.isEmpty else {
+                choices += processWindows
+                continue
+            }
+            choices += WindowReattachmentResolver.standardWindowCandidates(
+                matching: frames,
+                among: processWindows
             )
         }
-        return WindowReattachmentResolver.foregroundFirst(result)
+        return WindowReattachmentResolver.foregroundFirst(choices)
     }
 
     func candidate(at point: CGPoint, excludingProcessID: Int32) -> WindowCandidate? {
@@ -123,7 +127,8 @@ final class WindowDiscoveryService: WindowDiscovering {
         return nil
     }
 
-    /// Frames of an app's Accessibility standard windows, which are the windows Mission Control lists.
+    /// Frames of title-bar Accessibility standard windows. This is an app-provided list, not a direct query
+    /// of Mission Control; apps may omit windows or report frames that differ slightly from CoreGraphics.
     private func standardWindowFrames(processIdentifier: Int32) -> [CGRect] {
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(

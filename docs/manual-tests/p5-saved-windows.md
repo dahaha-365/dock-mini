@@ -9,6 +9,9 @@ Run on a physical Apple Silicon Mac with the packaged Dock Mini app. Do not rese
 3. Choose a window for each saved entry. Verify the app presents the current windows for that app and requires explicit selection. Select distinct windows and confirm each becomes available and actionable.
 4. Relaunch again with multiple candidate windows. Verify there is no automatic title-based match. Cancel selection and verify the entry remains unresolved.
 5. Try choosing a window already assigned to another saved entry. Verify duplicate assignment is rejected. Close a selected window before confirming selection if feasible; stale candidates must be rejected.
+6. With three open Finder windows, restore an unresolved Finder entry. Verify all three windows appear as separate choices, including when two share the same size or bounds; select each and confirm the chosen window is explicitly revalidated before binding.
+7. Repeat with an app that has one standard window plus helper/inspector windows. Confirm only standard Accessibility windows are offered when that list is available, and that the single eligible window can reattach without an unnecessary chooser.
+8. Pin one of an app's windows, then restore an unresolved entry for the same app. Verify the already-pinned window does not appear in the choice list, and that dragging it to the dock again reports it as already pinned.
 
 ## Migration, clearing and diagnostics
 

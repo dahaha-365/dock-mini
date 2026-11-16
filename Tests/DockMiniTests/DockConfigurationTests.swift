@@ -972,6 +972,21 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertEqual(WindowPinResultResolver.resolve(candidate, against: [], isCurrent: true), .pinned)
     }
 
+    func testWindowPinResolverPinnedIdentityExcludesUnboundEntries() {
+        let candidate = makeCandidate(windowID: 18, processIdentifier: 180)
+        let bound = PinnedWindow(candidate: candidate)
+        let unresolved = PersistedPinnedWindow(
+            id: UUID(),
+            bundleIdentifier: candidate.bundleIdentifier,
+            displayLabel: "Saved",
+            createdAt: .now
+        )
+
+        XCTAssertTrue(WindowPinResultResolver.isPinned(candidate, among: [bound]))
+        XCTAssertFalse(WindowPinResultResolver.isPinned(candidate, among: [PinnedWindow(restored: unresolved)]))
+        XCTAssertFalse(WindowPinResultResolver.isPinned(candidate, among: []))
+    }
+
     func testPersistedDockStateContainsOnlySafeReattachmentMetadata() throws {
         let id = UUID()
         let item = PersistedPinnedWindow(

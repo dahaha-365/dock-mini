@@ -4,6 +4,8 @@ All notable project changes are documented here. Codex-authored commits add an e
 
 ## Unreleased
 
+- Show all real-sized windows from an app in explicit saved-window reattachment choices, including same-bounds windows.
+- Exclude already-pinned windows from saved-window reattachment choices so each runtime window can be pinned once.
 - Restore saved dock position after system-driven display moves, enlarge preview text to standard macOS body size, and adapt title-capsule contrast to appearance.
 - Bound retained pin-time screenshots to a 32 MiB LRU and coalesce pending live-preview frames to the latest image.
 - Keep the closed-hand cursor visible throughout Dock panel moves and prevent icon-reorder drags from activating windows on release.
