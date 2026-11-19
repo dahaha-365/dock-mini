@@ -22,7 +22,7 @@ DerivedData/
 docs/website/node_modules/
 docs/website/.nuxt/
 docs/website/.output/
-docs/website/dist/
+docs/website/dist
 docs/website/.data/
 
 # Local environment and editor state

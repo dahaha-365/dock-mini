@@ -9,11 +9,11 @@
     "preview": "nuxt preview"
   },
   "dependencies": {
-    "@nuxt/content": "^3.6.0",
     "@nuxt/ui": "^4.0.0",
     "nuxt": "^4.0.0"
   },
   "devDependencies": {
+    "@iconify-json/lucide": "^1.2.154",
     "typescript": "^5.8.0"
   }
 }
