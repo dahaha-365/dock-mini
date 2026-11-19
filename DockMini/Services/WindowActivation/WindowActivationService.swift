@@ -28,42 +28,27 @@ final class WindowActivationService: WindowActivating {
             throw WindowServiceError.windowNoLongerAvailable
         }
 
-        let applicationElement = AXApplicationCache.shared.application(for: pid)
-        var windowsReference: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(
-            applicationElement,
-            kAXWindowsAttribute as CFString,
-            &windowsReference
-        ) == .success,
-        let windowsReference,
-        let windows = windowsReference as? [AXUIElement]
-        else {
-            throw WindowServiceError.accessibilityElementUnavailable
+        // The application comes to the front before the window is looked up: an application in the
+        // background exposes only some of its windows through Accessibility, so the window of a
+        // background application cannot be found there at all.
+        if !app.isActive {
+            app.unhide()
+            app.activate(options: [.activateIgnoringOtherApps])
         }
 
-        let matchingWindows = windows.filter { element in
-            guard let bounds = bounds(of: element) else { return false }
-            var titleReference: CFTypeRef?
-            let titleStatus = AXUIElementCopyAttributeValue(
-                element,
-                kAXTitleAttribute as CFString,
-                &titleReference
-            )
-            let title = titleStatus == .success ? titleReference as? String : nil
-            guard let candidate = WindowCandidateResolver.uniqueCandidate(
-                processIdentifier: pid,
-                bounds: bounds,
-                title: title,
-                among: candidates
-            ) else { return false }
-            return candidate.matchesRuntimeIdentity(of: target)
+        // The tree of the application settles a moment after it came to the front.
+        var targetWindow = addressableWindow(of: target, among: candidates)
+        if targetWindow == nil {
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(120))
+                targetWindow = addressableWindow(of: target, among: candidates)
+                if targetWindow != nil { break }
+            }
         }
-        guard matchingWindows.count == 1, let targetWindow = matchingWindows.first else {
+        guard let targetWindow else {
             // The window is still in the session, but the application does not expose it as an
             // addressable Accessibility window right now. An inactive tab of a tabbed application
-            // cannot be raised from the outside, so the application is brought to the front
-            // instead and the caller reports the limitation.
-            app.activate(options: [.activateIgnoringOtherApps])
+            // cannot be raised from the outside.
             throw WindowServiceError.windowNotActivatable
         }
 
@@ -75,9 +60,64 @@ final class WindowActivationService: WindowActivating {
         }
     }
 
+    /// The Accessibility window that belongs to the given session window.
+    ///
+    /// An application that exposes the same window twice is still one window: the standard window
+    /// is the real one.
+    private func addressableWindow(
+        of target: WindowCandidate,
+        among candidates: [WindowCandidate]
+    ) -> AXUIElement? {
+        let applicationElement = AXApplicationCache.shared.application(for: target.processIdentifier)
+        var windowsReference: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            applicationElement,
+            kAXWindowsAttribute as CFString,
+            &windowsReference
+        ) == .success,
+        let windowsReference,
+        let windows = windowsReference as? [AXUIElement]
+        else { return nil }
+
+        var matches: [(element: AXUIElement, isStandardWindow: Bool)] = []
+        for element in windows {
+            guard let bounds = bounds(of: element) else { continue }
+            let title = title(of: element)
+            guard let candidate = WindowCandidateResolver.uniqueCandidate(
+                processIdentifier: target.processIdentifier,
+                bounds: bounds,
+                title: title,
+                among: candidates
+            ) else { continue }
+            guard candidate.matchesRuntimeIdentity(of: target) else { continue }
+            let subrole = copyAttribute(element, kAXSubroleAttribute as String) as? String
+            matches.append((element, subrole == kAXStandardWindowSubrole))
+        }
+        if let standard = matches.first(where: { $0.isStandardWindow }) {
+            return standard.element
+        }
+        return matches.first?.element
+    }
+
+    private func title(of element: AXUIElement) -> String? {
+        var reference: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            element,
+            kAXTitleAttribute as CFString,
+            &reference
+        ) == .success else { return nil }
+        return reference as? String
+    }
+
+    private func copyAttribute(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+        var reference: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &reference) == .success else { return nil }
+        return reference
+    }
+
     private func bounds(of element: AXUIElement) -> CGRect? {
         var positionReference: CFTypeRef?
-        var sizeReference: CFTypeRef?
+        var sizeReference: CFTypeRef!
         guard AXUIElementCopyAttributeValue(
             element,
             kAXPositionAttribute as CFString,

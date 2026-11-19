@@ -61,15 +61,59 @@ enum WindowCandidateResolver {
         }
         if boundsMatches.count == 1 { return boundsMatches[0] }
         if boundsMatches.count > 1 {
-            guard let title, !title.isEmpty else { return nil }
-            let titledMatches = boundsMatches.filter { $0.title == title }
-            return titledMatches.count == 1 ? titledMatches[0] : nil
+            return disambiguate(boundsMatches, by: title)
         }
         guard let title, !title.isEmpty else { return nil }
 
         let titleMatches = processCandidates.filter { $0.title == title }
-        guard titleMatches.count == 1 else { return nil }
-        return titleMatches[0]
+        if titleMatches.count == 1 { return titleMatches[0] }
+        if titleMatches.count > 1 { return nil }
+        return disambiguate(processCandidates, by: title)
+    }
+
+    /// Picks the one window whose title matches the given title.
+    ///
+    /// The Accessibility title of a window can carry a suffix that the CoreGraphics title does not
+    /// have, for example "Activity Monitor – All Processes". Such a title still belongs to the
+    /// window whose title it contains.
+    private static func disambiguate(_ candidates: [WindowCandidate], by title: String?) -> WindowCandidate? {
+        guard let title, !title.isEmpty else { return nil }
+        let containing = candidates.filter { candidate in
+            guard let candidateTitle = candidate.title, !candidateTitle.isEmpty else { return false }
+            return candidateTitle == title
+                || title.contains(candidateTitle)
+                || candidateTitle.contains(title)
+        }
+        return containing.count == 1 ? containing[0] : nil
+    }
+
+    /// The window that a pinned entry belongs to, when its runtime identity changed.
+    ///
+    /// An application can recreate its window, for example when it updates its content. The window
+    /// then has a new identity, and the entry would ask the user to choose a window again. The
+    /// window of the same application that still carries its title is the one the entry belongs to.
+    static func reboundCandidate(
+        for pinnedWindow: PinnedWindow,
+        among candidates: [WindowCandidate]
+    ) -> WindowCandidate? {
+        guard let processIdentifier = pinnedWindow.processIdentifier,
+              let title = pinnedWindow.title,
+              !title.isEmpty
+        else { return nil }
+        let sameProcess = candidates.filter {
+            $0.processIdentifier == processIdentifier &&
+                $0.bundleIdentifier == pinnedWindow.bundleIdentifier
+        }
+        let titled = sameProcess.filter { $0.title == title }
+        if titled.count == 1 { return titled[0] }
+        if titled.count > 1 { return nil }
+        // The title of a window can change a little, for example when the application appends the
+        // state of the window to it.
+        let containing = sameProcess.filter {
+            guard let candidateTitle = $0.title, !candidateTitle.isEmpty else { return false }
+            return title.contains(candidateTitle) || candidateTitle.contains(title)
+        }
+        return containing.count == 1 ? containing[0] : nil
     }
 
     static func accessibilityHitMatches(

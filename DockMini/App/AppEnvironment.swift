@@ -460,8 +460,10 @@ final class AppEnvironment: ObservableObject {
         var changed = false
         var titleLookups: [(index: Int, candidate: WindowCandidate)] = []
         for index in pinnedWindows.indices {
+            guard pinnedWindows[index].availability != .needsReattachment,
+                  let processIdentifier = pinnedWindows[index].processIdentifier
+            else { continue }
             guard pinnedWindows[index].availability == .available,
-                  let processIdentifier = pinnedWindows[index].processIdentifier,
                   let runtimeWindowID = pinnedWindows[index].runtimeWindowID
             else { continue }
             let stored = WindowCandidate(
@@ -500,6 +502,16 @@ final class AppEnvironment: ObservableObject {
                 pinnedWindows[index].availability = availability
                 changed = true
             }
+            guard availability != .available else { continue }
+            // The application recreated its window, so the entry has a new identity. The window of
+            // the same application that still carries its title is the one the entry belongs to, so
+            // the entry is bound to it again instead of asking the user to choose a window.
+            guard let rebound = WindowCandidateResolver.reboundCandidate(
+                for: pinnedWindows[index],
+                among: snapshot.allCandidates
+            ) else { continue }
+            pinnedWindows[index].reattach(to: rebound)
+            changed = true
         }
         return (changed, titleLookups)
     }
@@ -613,8 +625,19 @@ final class AppEnvironment: ObservableObject {
             let savedItem = PersistedPinnedWindow(window: savedWindow)
             let eligible = snapshot.reattachableCandidates(for: savedWindow.bundleIdentifier)
                 .filter { !WindowPinResultResolver.isPinned($0, among: pinnedWindows) }
-            guard eligible.count == 1,
-                  let candidate = eligible.first,
+            // The window that still carries the title of the saved entry is the one it belongs to.
+            // An application can recreate its window, and the entry has to follow it instead of
+            // asking the user to choose a window again.
+            let rebound = WindowCandidateResolver.reboundCandidate(
+                for: savedWindow,
+                among: snapshot.allCandidates
+            )
+            // Without a title to match, the entry is only re-bound when the application has exactly
+            // one window, and when that window carries the saved title.
+            let onlyCandidate = eligible.count == 1 ? eligible.first : nil
+            let candidate = rebound ?? onlyCandidate
+            guard let candidate,
+                  candidate.bundleIdentifier == savedWindow.bundleIdentifier,
                   WindowReattachmentResolver.canReattach(candidate, to: savedItem, among: snapshot.allCandidates),
                   snapshot.contains(candidate),
                   !WindowPinResultResolver.isPinned(candidate, among: pinnedWindows),
