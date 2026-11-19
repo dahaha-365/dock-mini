@@ -26,6 +26,10 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         refreshMenu()
+        // The menu lists pinned windows, so its content is refreshed while it opens instead of on a timer.
+        environment.refreshPinnedContent { [weak self] in
+            self?.scheduleRefresh()
+        }
     }
 
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
@@ -125,9 +129,11 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
 
     private func applicationIcon(for window: PinnedWindow) -> NSImage {
         guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: window.bundleIdentifier) else {
-            return NSImage(systemSymbolName: window.availability == .available ? "app" : "exclamationmark.triangle", accessibilityDescription: nil) ?? NSImage()
+            let name = window.availability == .available ? "app" : "exclamationmark.triangle"
+            return SymbolImageCache.image(named: name) ?? NSImage()
         }
-        return NSWorkspace.shared.icon(forFile: appURL.path)
+        return AppIconCache.icon(forBundleIdentifier: window.bundleIdentifier)
+            ?? NSWorkspace.shared.icon(forFile: appURL.path)
     }
 
     private func activate(_ window: PinnedWindow) {
@@ -211,7 +217,7 @@ private final class PinnedWindowMenuRow: NSView {
         rowButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(rowButton)
 
-        let removeImage = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: removeTitle)
+        let removeImage = SymbolImageCache.image(named: "xmark.circle.fill")
         removeButton.image = removeImage?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .regular))
         removeButton.isBordered = false
         removeButton.imagePosition = .imageOnly

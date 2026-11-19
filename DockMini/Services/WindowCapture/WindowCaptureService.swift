@@ -17,7 +17,9 @@ final class WindowCaptureService: WindowCapturing {
               let windowID = window.runtimeWindowID
         else { throw WindowServiceError.missingRuntimeIdentity }
 
-        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        // The full shareable content is used: a window that is not on screen, such as an inactive
+        // tab of a tabbed application, can still be captured as a still.
+        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
         let identities = content.windows.map {
             WindowCaptureIdentity(
                 windowID: $0.windowID,
@@ -52,7 +54,7 @@ final class WindowCaptureService: WindowCapturing {
 
     func startPreview(
         for window: PinnedWindow,
-        onFrame: @escaping (CGImage?) -> Void
+        onFrame: @escaping (CGImage?, WindowServiceError?) -> Void
     ) async throws {
         if activeWindowID == window.id, stream != nil { return }
         await stopPreview()
@@ -84,6 +86,11 @@ final class WindowCaptureService: WindowCapturing {
                 among: identities
             ), content.windows[targetIndex].windowLayer == 0 else {
                 activeWindowID = nil
+                // The window may exist but be off screen, for example an inactive tab of a tabbed
+                // application. Such a window produces no frames, so the preview would never load.
+                if await windowExists(butIsOffScreen: windowID, processIdentifier: processIdentifier) {
+                    throw WindowServiceError.windowNotVisible
+                }
                 throw WindowServiceError.windowNoLongerAvailable
             }
             let shareableWindow = content.windows[targetIndex]
@@ -104,7 +111,7 @@ final class WindowCaptureService: WindowCapturing {
                               self.generation == currentGeneration,
                               self.activeWindowID == window.id
                         else { return }
-                        onFrame(image)
+                        onFrame(image, nil)
                     }
                 },
                 onStreamFailure: { [weak self] in
@@ -116,7 +123,7 @@ final class WindowCaptureService: WindowCapturing {
                         self.activeWindowID = nil
                         self.stream = nil
                         self.output = nil
-                        onFrame(nil)
+                        onFrame(nil, .windowNoLongerAvailable)
                     }
                 }
             )
@@ -130,6 +137,18 @@ final class WindowCaptureService: WindowCapturing {
                 await stopPreview()
             }
             throw error
+        }
+    }
+
+    /// Whether the window is still known to the session but is not on screen.
+    private func windowExists(butIsOffScreen windowID: UInt32, processIdentifier: Int32) async -> Bool {
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(
+            true,
+            onScreenWindowsOnly: false
+        ) else { return false }
+        return content.windows.contains { shareableWindow in
+            shareableWindow.windowID == windowID
+                && Int32(shareableWindow.owningApplication?.processID ?? -1) == processIdentifier
         }
     }
 
@@ -147,7 +166,9 @@ final class WindowCaptureService: WindowCapturing {
 
 private final class WindowPreviewStreamOutput: NSObject, SCStreamOutput, SCStreamDelegate {
     let queue = DispatchQueue(label: "com.dockmini.preview.frames", qos: .userInitiated)
-    private let context = CIContext(options: [.cacheIntermediates: false])
+    /// CIContext creation is expensive; Apple's guidance is to create one and reuse it. A per-session
+    /// context kept Metal/IOAccelerator allocations alive between preview hovers, so all outputs share one.
+    private static let frameContext = CIContext(options: [.cacheIntermediates: false])
     private let latestFrameBuffer = LatestFrameBuffer<CGImage>()
     private let onFrame: (CGImage?) -> Void
     private let onStreamFailure: () -> Void
@@ -162,7 +183,7 @@ private final class WindowPreviewStreamOutput: NSObject, SCStreamOutput, SCStrea
               CMSampleBufferIsValid(sampleBuffer),
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer)
         else { return }
-        guard let image = context.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: CGRect(
+        guard let image = Self.frameContext.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: CGRect(
             x: 0,
             y: 0,
             width: CVPixelBufferGetWidth(pixelBuffer),

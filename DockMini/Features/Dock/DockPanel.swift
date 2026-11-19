@@ -3,6 +3,9 @@ import SwiftUI
 
 final class DockPanel: NSPanel {
     private let hostingView: DockPanelHostingView
+    /// The model the content observes. The panel updates the content through it, so SwiftUI diffs
+    /// the existing view tree instead of rebuilding it on every update.
+    private let contentModel: DockPanelContentModel
     private var isApplyingProgrammaticFrame = false
     private var programmaticFrameGeneration: UInt64 = 0
     private var lastProgrammaticFrame: NSRect?
@@ -17,33 +20,23 @@ final class DockPanel: NSPanel {
     var onPanelMoved: ((NSRect) -> Void)?
     var onMovePanel: ((CGSize) -> Void)?
     var onResizePanel: ((DockResizeHandle, CGSize) -> Void)?
-    private var itemFrames: [UUID: CGRect] = [:]
     private var pinnedWindowIDs: [UUID] = []
+    /// Floating view that carries the dragged item while it is outside the panel.
+    private var dragProxy: DockDragProxy?
+    /// Watches the drag events while the pointer is outside the panel.
+    private var dragEventMonitor: Any?
+    /// Gives up a drag that stopped receiving events.
+    private var dragWatchdogTask: Task<Void, Never>?
+    /// The time of the last drag event.
+    private var lastDragEvent = Date.distantPast
 
     init(contentRect: NSRect) {
-        hostingView = DockPanelHostingView(rootView: DockPanelContent(
-            configuration: DockConfiguration(),
-            onPointerEntered: {},
-            onPointerExited: {},
-            pinnedWindows: [],
-            dropInsertionIndex: nil,
-            onActivateWindow: { _ in },
-            activationErrorMessage: nil,
-            activationRequiresAccessibility: false,
-            pinningMessage: nil,
-            onOpenAccessibilitySettings: {},
-            onPreviewEntered: { _ in },
-            onPreviewExited: {},
-            onRetryWindow: { _ in },
-            onRemoveWindow: { _ in },
-            onDragEnded: { _ in },
-            onReorderWindows: { _, _ in },
-            onMovePanel: { _ in },
-            onMoveDragStarted: {},
-            onResizePanel: { _, _ in },
-            onItemFramesChange: { _ in },
-            onItemHitRegionsChange: { _ in }
-        ))
+        // The content and the panel share one model, so the panel can push updates into the view.
+        let model = DockPanelContentModel()
+        contentModel = model
+        let hosting = DockPanelHostingView(rootView: DockPanelContent(model: model))
+        hosting.hitRegions = { [weak model] in model?.hitRegions ?? [] }
+        hostingView = hosting
         super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
@@ -68,9 +61,6 @@ final class DockPanel: NSPanel {
         pinnedWindows: [PinnedWindow],
         dropInsertionIndex: Int?,
         onActivateWindow: @escaping (PinnedWindow) -> Void,
-        activationErrorMessage: String?,
-        activationRequiresAccessibility: Bool,
-        pinningMessage: String?,
         onOpenAccessibilitySettings: @escaping () -> Void,
         onPreviewEntered: @escaping (PinnedWindow) -> Void,
         onPreviewExited: @escaping () -> Void,
@@ -79,42 +69,172 @@ final class DockPanel: NSPanel {
         onReorderWindows: @escaping (Int, Int) -> Void,
         onMovePanel: @escaping (CGSize) -> Void,
         onMoveDragStarted: @escaping () -> Void,
-        onResizePanel: @escaping (DockResizeHandle, CGSize) -> Void
+        onResizePanel: @escaping (DockResizeHandle, CGSize) -> Void,
+        onDragStateChanged: @escaping (Bool) -> Void
     ) {
         hostingView.updatePanelConfiguration(configuration)
         hostingView.onResizePanel = { [weak self] handle, delta in self?.onResizePanel?(handle, delta) }
         pinnedWindowIDs = pinnedWindows.map(\.id)
-        hostingView.rootView = DockPanelContent(
-            configuration: configuration,
-            onPointerEntered: { [weak self] in self?.onPointerEntered?() },
-            onPointerExited: { [weak self] in self?.onPointerExited?() },
-            pinnedWindows: pinnedWindows,
-            dropInsertionIndex: dropInsertionIndex,
-            onActivateWindow: onActivateWindow,
-            activationErrorMessage: activationErrorMessage,
-            activationRequiresAccessibility: activationRequiresAccessibility,
-            pinningMessage: pinningMessage,
-            onOpenAccessibilitySettings: onOpenAccessibilitySettings,
-            onPreviewEntered: { [weak self] window in self?.onPreviewEntered?(window) },
-            onPreviewExited: onPreviewExited,
-            onRetryWindow: onRetryWindow,
-            onRemoveWindow: onRemoveWindow,
-            onDragEnded: { [weak self] window in
-                guard let self,
-                      DockItemDragResolver.shouldRemove(
-                        at: NSEvent.mouseLocation,
-                        panelFrame: self.frame
-                      )
-                else { return }
-                onRemoveWindow(window)
-            },
-            onReorderWindows: onReorderWindows,
-            onMovePanel: onMovePanel,
-            onMoveDragStarted: onMoveDragStarted,
-            onResizePanel: onResizePanel,
-            onItemFramesChange: { [weak self] frames in self?.itemFrames = frames },
-            onItemHitRegionsChange: { [weak self] regions in self?.hostingView.itemHitFrames = regions }
+        // The content is updated through the model, so SwiftUI diffs the existing view tree
+        // instead of rebuilding it on every update.
+        let model = contentModel
+        model.configuration = configuration
+        model.pinnedWindows = pinnedWindows
+        model.dropInsertionIndex = dropInsertionIndex
+        model.onPointerEntered = { [weak self] in self?.onPointerEntered?() }
+        model.onPointerExited = { [weak self] in self?.onPointerExited?() }
+        model.onActivateWindow = onActivateWindow
+        model.onOpenAccessibilitySettings = onOpenAccessibilitySettings
+        model.onPreviewEntered = { [weak self] window in self?.onPreviewEntered?(window) }
+        model.onPreviewExited = onPreviewExited
+        model.onRetryWindow = onRetryWindow
+        model.onRemoveWindow = onRemoveWindow
+        model.onDragEnded = { [weak self] window in
+            guard let self,
+                  DockItemDragResolver.shouldRemove(
+                    at: NSEvent.mouseLocation,
+                    panelFrame: self.frame
+                  )
+            else { return }
+            onRemoveWindow(window)
+        }
+        model.onReorderWindows = onReorderWindows
+        model.onMovePanel = onMovePanel
+        model.onMoveDragStarted = onMoveDragStarted
+        model.onResizePanel = onResizePanel
+        model.panelLocation = { [weak self] screenPoint in
+            guard let self, let contentView = self.contentView else { return .zero }
+            let windowPoint = self.convertPoint(fromScreen: screenPoint)
+            return contentView.convert(windowPoint, from: nil)
+        }
+        model.onDragBegan = { [weak self] window in
+            self?.beginDragProxy(for: window)
+            onDragStateChanged(true)
+        }
+        model.onDragChanged = { [weak self] in self?.updateDragProxy() }
+        model.onDragFinished = { [weak self] in
+            self?.endDragProxy()
+            onDragStateChanged(false)
+        }
+    }
+
+    /// Shows the dragged item under the pointer, also outside the panel bounds.
+    ///
+    /// The panel clips its content to its own frame, so an item that is dragged past the panel edge
+    /// would disappear. The proxy is a separate floating view that follows the pointer.
+    func beginDragProxy(for window: PinnedWindow) {
+        if dragProxy == nil {
+            dragProxy = DockDragProxy()
+        }
+        dragProxy?.present(
+            icon: AppIconCache.icon(forBundleIdentifier: window.bundleIdentifier),
+            title: window.title ?? window.displayLabel,
+            configuration: hostingView.panelConfiguration,
+            screen: NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main
         )
+        contentModel.draggedWindowID = window.id
+        startDragEventMonitor()
+        startDragWatchdog()
+    }
+
+    /// Watches the drag events.
+    ///
+    /// The drag gesture of the panel only sees the events inside the panel window, so the drag
+    /// would stop at the panel edge. The proxy covers the screen while the item is dragged, so the
+    /// events stay with this app, and a local monitor sees all of them.
+    private func startDragEventMonitor() {
+        stopDragEventMonitor()
+        dragEventMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDragged, .leftMouseUp]
+        ) { [weak self] event in
+            guard let self else { return event }
+            switch event.type {
+            case .leftMouseDragged:
+                self.updateDragProxy()
+            case .leftMouseUp:
+                self.contentModel.dragReleaseCount &+= 1
+            default:
+                break
+            }
+            return event
+        }
+    }
+
+    private func stopDragEventMonitor() {
+        if let dragEventMonitor {
+            NSEvent.removeMonitor(dragEventMonitor)
+            self.dragEventMonitor = nil
+        }
+    }
+
+    /// Keeps the dragged item under the pointer and tracks where it would be dropped.
+    func updateDragProxy() {
+        lastDragEvent = Date()
+        dragProxy?.followPointer()
+        updateReorderTarget()
+    }
+
+    /// Tracks where the dragged item would land.
+    ///
+    /// The list itself is only reordered when the drag ends: reordering during the drag would move
+    /// the items under the pointer, which would change the target again and start a reorder loop.
+    /// The insertion position is shown between the items while the drag runs.
+    private func updateReorderTarget() {
+        guard let draggedWindowID = contentModel.draggedWindowID else { return }
+        // Outside the panel the item is about to be removed, so no place is made for it.
+        guard frame.contains(NSEvent.mouseLocation) else {
+            contentModel.dragInsertionIndex = nil
+            return
+        }
+        // The dragged item keeps no slot, so the position is counted between the remaining items.
+        let layoutIDs = contentModel.pinnedWindows
+            .filter { $0.id != draggedWindowID }
+            .map(\.id)
+        let frames = layoutIDs.compactMap { contentModel.frames[$0] }
+        let isBottomEdge = hostingView.panelConfiguration.edge == .bottom
+        let centers = frames.map { isBottomEdge ? $0.midX : $0.midY }
+        let location = contentModel.panelLocation(NSEvent.mouseLocation)
+        let coordinate = isBottomEdge ? location.x : location.y
+        contentModel.dragInsertionIndex = PinnedWindowOrder.insertionIndex(
+            centers: centers,
+            coordinate: coordinate
+        )
+    }
+
+    /// Gives up a drag that stopped receiving events.
+    ///
+    /// While the pointer is outside the panel, the events arrive at the proxy. If the pointer is
+    /// held still, no event arrives at all, so the state of the mouse button tells whether the
+    /// gesture is still running.
+    private func startDragWatchdog() {
+        dragWatchdogTask?.cancel()
+        dragWatchdogTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard let self, !Task.isCancelled else { return }
+                guard self.contentModel.draggedWindowID != nil else { return }
+                // The pointer may be held still: no event arrives, but the button is still down.
+                guard Date().timeIntervalSince(self.lastDragEvent) > 2 else { continue }
+                guard NSEvent.pressedMouseButtons & 1 == 0 else { continue }
+                self.contentModel.dragReleaseCount &+= 1
+                return
+            }
+        }
+    }
+
+    /// Hides the proxy that carries the dragged item.
+    func endDragProxy() {
+        dragWatchdogTask?.cancel()
+        dragWatchdogTask = nil
+        dragProxy?.dismiss()
+        stopDragEventMonitor()
+        contentModel.draggedWindowID = nil
+        contentModel.dragInsertionIndex = nil
+    }
+
+    /// Gives up a running drag, for example when the panel hides.
+    func resetDrag() {
+        contentModel.dragResetID &+= 1
     }
 
     func updateConfiguration(_ configuration: DockConfiguration) {
@@ -131,7 +251,7 @@ final class DockPanel: NSPanel {
     }
 
     func itemScreenFrame(for id: UUID) -> CGRect? {
-        guard let frame = itemFrames[id] else { return nil }
+        guard let frame = contentModel.frames[id] else { return nil }
         let hitFrame = DockItemLayout.hitFrame(forItemFrame: frame, configuration: hostingView.panelConfiguration)
         return convertToScreen(hostingView.convert(hitFrame, to: nil))
     }
@@ -140,7 +260,7 @@ final class DockPanel: NSPanel {
         let windowPoint = convertPoint(fromScreen: point)
         let localPoint = hostingView.convert(windowPoint, from: nil)
         guard !pinnedWindowIDs.isEmpty else { return 0 }
-        let frames = pinnedWindowIDs.compactMap { itemFrames[$0] }
+        let frames = pinnedWindowIDs.compactMap { contentModel.frames[$0] }
         guard frames.count == pinnedWindowIDs.count else { return nil }
         let isBottomEdge = hostingView.panelConfiguration.edge == .bottom
         let centers = frames.map { isBottomEdge ? $0.midX : $0.midY }
@@ -178,8 +298,8 @@ final class DockPanel: NSPanel {
 private final class DockPanelHostingView: NSHostingView<DockPanelContent> {
     var panelConfiguration = DockConfiguration()
     var onResizePanel: ((DockResizeHandle, CGSize) -> Void)?
-    /// Pinned item hit regions in this view's coordinates, reported by the SwiftUI content.
-    var itemHitFrames: [CGRect] = []
+    /// The pinned item hit regions in this view's coordinates, reported by the SwiftUI content.
+    var hitRegions: () -> [CGRect] = { [] }
     private let resizeView = DockPanelResizeView(frame: .zero)
 
     override func viewDidMoveToWindow() {
@@ -195,7 +315,7 @@ private final class DockPanelHostingView: NSHostingView<DockPanelContent> {
         if resizeView.hitTest(pointInHostingView) != nil {
             return resizeView
         }
-        if itemHitFrames.contains(where: { $0.contains(pointInHostingView) }) {
+        if self.hitRegions().contains(where: { $0.contains(pointInHostingView) }) {
             return super.hitTest(point)
         }
         if let moveView = findMoveView(in: self),
@@ -253,35 +373,77 @@ extension DockPanel: NSWindowDelegate {
     }
 }
 
-private struct DockPanelContent: View {
-    let configuration: DockConfiguration
-    let onPointerEntered: () -> Void
-    let onPointerExited: () -> Void
-    let pinnedWindows: [PinnedWindow]
-    let dropInsertionIndex: Int?
-    let onActivateWindow: (PinnedWindow) -> Void
-    let activationErrorMessage: String?
-    let activationRequiresAccessibility: Bool
-    let pinningMessage: String?
-    let onOpenAccessibilitySettings: () -> Void
-    let onPreviewEntered: (PinnedWindow) -> Void
-    let onPreviewExited: () -> Void
-    let onRetryWindow: (PinnedWindow) -> Void
-    let onRemoveWindow: (PinnedWindow) -> Void
-    let onDragEnded: (PinnedWindow) -> Void
-    let onReorderWindows: (Int, Int) -> Void
-    let onMovePanel: (CGSize) -> Void
-    let onMoveDragStarted: () -> Void
-    let onResizePanel: (DockResizeHandle, CGSize) -> Void
-    let onItemFramesChange: ([UUID: CGRect]) -> Void
+/// Observable state of the dock panel content.
+///
+/// The panel updates its content through this model, so SwiftUI diffs the existing view tree
+/// instead of rebuilding it on every update. The model also carries the drag events that arrive
+/// while the pointer is outside the panel.
+final class DockPanelContentModel: ObservableObject {
+    @Published var configuration = DockConfiguration()
+    @Published var pinnedWindows: [PinnedWindow] = []
+    @Published var dropInsertionIndex: Int?
+    /// Incremented when the pointer is released.
+    @Published var dragReleaseCount = 0
+    /// Incremented when a running drag has to be given up, for example when the panel hides.
+    @Published var dragResetID = 0
+
+    var onPointerEntered: () -> Void = {}
+    var onPointerExited: () -> Void = {}
+    var onActivateWindow: (PinnedWindow) -> Void = { _ in }
+    var onOpenAccessibilitySettings: () -> Void = {}
+    var onPreviewEntered: (PinnedWindow) -> Void = { _ in }
+    var onPreviewExited: () -> Void = {}
+    var onRetryWindow: (PinnedWindow) -> Void = { _ in }
+    var onRemoveWindow: (PinnedWindow) -> Void = { _ in }
+    var onDragEnded: (PinnedWindow) -> Void = { _ in }
+    var onReorderWindows: (Int, Int) -> Void = { _, _ in }
+    var onMovePanel: (CGSize) -> Void = { _ in }
+    var onMoveDragStarted: () -> Void = {}
+    var onResizePanel: (DockResizeHandle, CGSize) -> Void = { _, _ in }
+    /// The frames of the laid-out items.
+    ///
+    /// They are kept here and not in the view state: writing them back would re-render the panel
+    /// on every frame of a layout animation, and the animation would never settle.
+    var frames: [UUID: CGRect] = [:]
     /// Pointer-hit regions of the items. The hovered item claims its whole cell so its hover actions stay clickable;
     /// the others claim only a tight square around the icon, leaving the rest of the panel draggable.
-    let onItemHitRegionsChange: ([CGRect]) -> Void
+    var hitRegions: [CGRect] = []
+    /// Converts a screen point into the coordinate space of the panel content.
+    var panelLocation: (CGPoint) -> CGPoint = { $0 }
+    var onDragBegan: (PinnedWindow) -> Void = { _ in }
+    var onDragChanged: () -> Void = {}
+    var onDragFinished: () -> Void = {}
+    /// The item that is being dragged.
+    var draggedWindowID: UUID?
+    /// The position an item that is dragged inside the panel would be inserted at.
+    ///
+    /// The index counts the items that stay in the layout, so it is the boundary between two
+    /// items and not the index of the item under the pointer.
+    @Published var dragInsertionIndex: Int?
+}
+
+private struct DockPanelContent: View {
+    @ObservedObject var model: DockPanelContentModel
+    // The body reads its state through the model, so the panel can update the content in place.
+    private var configuration: DockConfiguration { model.configuration }
+    private var pinnedWindows: [PinnedWindow] { model.pinnedWindows }
+    private var dropInsertionIndex: Int? { model.dropInsertionIndex }
+    private var onPointerEntered: () -> Void { model.onPointerEntered }
+    private var onPointerExited: () -> Void { model.onPointerExited }
+    private var onActivateWindow: (PinnedWindow) -> Void { model.onActivateWindow }
+    private var onOpenAccessibilitySettings: () -> Void { model.onOpenAccessibilitySettings }
+    private var onPreviewEntered: (PinnedWindow) -> Void { model.onPreviewEntered }
+    private var onPreviewExited: () -> Void { model.onPreviewExited }
+    private var onRetryWindow: (PinnedWindow) -> Void { model.onRetryWindow }
+    private var onRemoveWindow: (PinnedWindow) -> Void { model.onRemoveWindow }
+    private var onDragEnded: (PinnedWindow) -> Void { model.onDragEnded }
+    private var onReorderWindows: (Int, Int) -> Void { model.onReorderWindows }
+    private var onMovePanel: (CGSize) -> Void { model.onMovePanel }
+    private var onMoveDragStarted: () -> Void { model.onMoveDragStarted }
+    private var onResizePanel: (DockResizeHandle, CGSize) -> Void { model.onResizePanel }
     @State private var draggedWindowID: UUID?
-    @State private var dragStartIndex: Int?
-    @State private var dragTranslation = CGSize.zero
-    @State private var lastReorderTargetID: UUID?
-    @State private var itemFrames: [UUID: CGRect] = [:]
+    /// True once the pointer moved during a drag, so a click is not mistaken for a drag.
+    @State private var didDragMove = false
     @State private var hoveredWindowID: UUID?
 
     private func t(_ key: DockStrings.Key) -> String {
@@ -303,6 +465,8 @@ private struct DockPanelContent: View {
                 }
                 .padding(isBottomEdge ? .horizontal : .vertical, DockItemLayout.edgePadding)
                 .padding(.bottom, DockItemLayout.trailingTitleBand(for: configuration))
+                // The place for the dragged item opens and closes with a short slide.
+                .animation(.easeOut(duration: 0.12), value: model.dragInsertionIndex)
                 // Both minimums are needed: a ScrollView places smaller content at its top-leading corner on the cross axis.
                 .frame(
                     minWidth: proxy.size.width,
@@ -331,11 +495,12 @@ private struct DockPanelContent: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onPreferenceChange(DockItemFramePreferenceKey.self) {
-            itemFrames = $0
-            onItemFramesChange($0)
+            model.frames = $0
             reportHitRegions()
         }
         .onChange(of: hoveredWindowID) { _ in reportHitRegions() }
+        .onChange(of: model.dragResetID) { _ in cancelDrag() }
+        .onChange(of: model.dragReleaseCount) { _ in releaseDrag() }
         .onHover { isInside in
             if isInside {
                 onPointerEntered()
@@ -346,10 +511,10 @@ private struct DockPanelContent: View {
         }
         .coordinateSpace(name: "dockPanel")
         .overlay(alignment: .topLeading) {
-            if let dropInsertionIndex,
+            if let indicator = insertionIndicator,
                let rect = DockInsertionIndicatorGeometry.rect(
-                   forInsertionAt: dropInsertionIndex,
-                   itemFrames: pinnedWindows.compactMap { itemFrames[$0.id] },
+                   forInsertionAt: indicator.index,
+                   itemFrames: indicator.frames,
                    edge: configuration.edge,
                    spacing: configuration.itemSpacing
                ) {
@@ -357,20 +522,27 @@ private struct DockPanelContent: View {
                     .fill(Color.accentColor)
                     .frame(width: rect.width, height: rect.height)
                     .offset(x: rect.minX, y: rect.minY)
-                    .animation(.easeOut(duration: 0.12), value: dropInsertionIndex)
+                    .animation(.easeOut(duration: 0.12), value: indicator.index)
                     .allowsHitTesting(false)
             }
         }
     }
 
     private func reportHitRegions() {
-        let regions = pinnedWindows.compactMap { window -> CGRect? in
-            guard let frame = itemFrames[window.id] else { return nil }
-            return window.id == hoveredWindowID
-                ? frame
-                : DockItemLayout.hitFrame(forItemFrame: frame, configuration: configuration)
+        let itemFrames = model.frames
+        var regions: [CGRect] = []
+        regions.reserveCapacity(pinnedWindows.count)
+        for window in pinnedWindows {
+            guard let frame = itemFrames[window.id] else { continue }
+            if window.id == hoveredWindowID {
+                regions.append(frame)
+            } else {
+                regions.append(
+                    DockItemLayout.hitFrame(forItemFrame: frame, configuration: configuration)
+                )
+            }
         }
-        onItemHitRegionsChange(regions)
+        model.hitRegions = regions
     }
 
     @ViewBuilder
@@ -388,7 +560,12 @@ private struct DockPanelContent: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         } else {
-            ForEach(Array(pinnedWindows.enumerated()), id: \.element.id) { index, window in
+            ForEach(Array(layoutWindows.enumerated()), id: \.element.id) { index, window in
+                // The place for the dragged item is an empty slot between two items: the
+                // neighbours are pushed apart while it is dragged.
+                if index == model.dragInsertionIndex {
+                    insertionGap
+                }
                 let adaptiveIconSize = DockItemLayout.iconSide(for: configuration)
                 Button {
                     // Not using .disabled: it would also disable the hover actions overlaid on this item.
@@ -403,22 +580,7 @@ private struct DockPanelContent: View {
                         .frame(width: adaptiveIconSize, height: adaptiveIconSize)
                         .opacity(window.availability == .available ? 1 : 0.45)
                         .frame(width: itemSize.width, height: itemSize.height)
-                        .highPriorityGesture(
-                            DragGesture(minimumDistance: 8, coordinateSpace: .named("dockPanel"))
-                                .onChanged { value in
-                                    dragTranslation = value.translation
-                                    reorderDraggedWindow(window.id, at: value.location)
-                                }
-                                .onEnded { _ in
-                                    onDragEnded(window)
-                                    withAnimation(.easeOut(duration: 0.12)) {
-                                        draggedWindowID = nil
-                                        dragStartIndex = nil
-                                        dragTranslation = .zero
-                                    }
-                                    lastReorderTargetID = nil
-                                }
-                        )
+                        .highPriorityGesture(itemDragGesture(for: window))
                 }
                 .buttonStyle(.plain)
                 .overlay {
@@ -461,30 +623,36 @@ private struct DockPanelContent: View {
                     }
                 }
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
-                .offset(dragOffset(for: window.id))
-                .zIndex(draggedWindowID == window.id ? 1 : 0)
-                .transaction { transaction in
-                    if draggedWindowID == window.id {
-                        transaction.animation = nil
-                    }
-                }
             }
         }
-        if let activationErrorMessage {
-            Text(activationErrorMessage)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            if activationRequiresAccessibility {
-                Button(t(.accessibilitySettings), action: onOpenAccessibilitySettings)
-                    .font(.caption2)
-                    .buttonStyle(.borderless)
-            }
+    }
+
+    /// The items as they are laid out. The dragged item keeps no slot, so the remaining items close
+    /// the gap immediately while it is carried by the proxy.
+    private var layoutWindows: [PinnedWindow] {
+        guard let draggedWindowID else { return pinnedWindows }
+        return pinnedWindows.filter { $0.id != draggedWindowID }
+    }
+
+    /// The insertion position that is shown while a window is dropped on the panel.
+    private var insertionIndicator: (index: Int, frames: [CGRect])? {
+        guard model.dragInsertionIndex == nil else { return nil }
+        if let index = model.dropInsertionIndex {
+            return (index, pinnedWindows.compactMap { model.frames[$0.id] })
         }
-        if let pinningMessage {
-            Text(pinningMessage)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
+        return nil
+    }
+
+    /// The empty slot that holds the dragged item while it is dragged over the panel.
+    ///
+    /// The slot is as long as an item, so the two neighbours are pushed apart and the place for
+    /// the dragged item is visible.
+    private var insertionGap: some View {
+        let size = DockItemLayout.size(for: configuration)
+        return Color.clear.frame(
+            width: configuration.edge == .bottom ? size.width : 0,
+            height: configuration.edge == .bottom ? 0 : size.height
+        )
     }
 
     private func appIcon(for window: PinnedWindow) -> Image {
@@ -498,10 +666,6 @@ private struct DockPanelContent: View {
         DockItemLayout.size(for: configuration)
     }
 
-    private var itemStride: CGFloat {
-        DockItemLayout.stride(for: configuration)
-    }
-
     /// State actions floating over the icon on hover, so they take no layout space.
     @ViewBuilder
     private func itemActionOverlay(for window: PinnedWindow, iconSide: CGFloat) -> some View {
@@ -510,11 +674,11 @@ private struct DockPanelContent: View {
         case .available:
             EmptyView()
         case .needsReattachment:
-            iconActionButton(systemName: "rectangle.stack", help: t(.chooseWindow), iconSide: iconSide) {
+            iconActionButton(systemName: "rectangle.stack", help: t(.chooseWindow), iconSide: iconSide, for: window) {
                 onRetryWindow(window)
             }
         case .windowUnavailable:
-            iconActionButton(systemName: "arrow.clockwise", help: t(.tryAgain), iconSide: iconSide) {
+            iconActionButton(systemName: "arrow.clockwise", help: t(.tryAgain), iconSide: iconSide, for: window) {
                 onRetryWindow(window)
             }
         case .ownerTerminated:
@@ -533,12 +697,19 @@ private struct DockPanelContent: View {
     }
 
     /// Circular system-symbol action centered on the icon. Text is kept out of the control so it fits every language.
-    private func iconActionButton(systemName: String, help: String, iconSide: CGFloat, action: @escaping () -> Void) -> some View {
+    ///
+    /// The button carries the drag of the item, so an item that needs a new window can be dragged
+    /// from its action as well.
+    private func iconActionButton(systemName: String, help: String, iconSide: CGFloat, for window: PinnedWindow, action: @escaping () -> Void) -> some View {
         let diameter: CGFloat = 22
         let centerY = DockItemLayout.badgeInset + iconSide / 2
         return ZStack(alignment: .top) {
             Color.clear.allowsHitTesting(false)
-            Button(action: action) {
+            Button {
+                // A drag that moved the pointer must not trigger the action.
+                guard !didDragMove else { return }
+                action()
+            } label: {
                 Image(systemName: systemName)
                     .font(.system(size: 11, weight: .semibold))
                     .frame(width: diameter, height: diameter)
@@ -546,44 +717,79 @@ private struct DockPanelContent: View {
                     .overlay(Circle().strokeBorder(.separator, lineWidth: 0.5))
             }
             .buttonStyle(.plain)
+            .highPriorityGesture(itemDragGesture(for: window))
             .help(help)
             .accessibilityLabel(help)
             .offset(y: centerY - diameter / 2)
         }
     }
 
-    /// Keeps the dragged item under the pointer while its layout slot moves with reordering.
-    private func dragOffset(for windowID: UUID) -> CGSize {
-        guard draggedWindowID == windowID,
-              let dragStartIndex,
-              let currentIndex = pinnedWindows.firstIndex(where: { $0.id == windowID })
-        else { return .zero }
-        let slotDisplacement = CGFloat(currentIndex - dragStartIndex) * itemStride
-        return CGSize(
-            width: dragTranslation.width - (configuration.edge == .bottom ? slotDisplacement : 0),
-            height: dragTranslation.height - (configuration.edge == .bottom ? 0 : slotDisplacement)
-        )
+    /// The drag of an item. The icon and the hover actions of the item share it, so an item that
+    /// needs a new window can be dragged as well.
+    private func itemDragGesture(for window: PinnedWindow) -> some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .named("dockPanel"))
+            .onChanged { _ in
+                didDragMove = true
+                if draggedWindowID != window.id {
+                    // The other items close the gap the dragged item leaves.
+                    withAnimation(.easeOut(duration: 0.12)) {
+                        draggedWindowID = window.id
+                    }
+                    model.onDragBegan(window)
+                }
+                model.onDragChanged()
+            }
+            .onEnded { _ in
+                finishDrag(for: window)
+            }
     }
 
-    private func reorderDraggedWindow(_ windowID: UUID, at location: CGPoint) {
-        if draggedWindowID == nil {
-            draggedWindowID = windowID
-            dragStartIndex = pinnedWindows.firstIndex(where: { $0.id == windowID })
-        }
-        guard draggedWindowID == windowID else { return }
-        guard let targetWindowID = itemFrames.first(where: { $0.value.contains(location) })?.key else {
-            lastReorderTargetID = nil
-            return
-        }
-        guard lastReorderTargetID != targetWindowID else { return }
-        lastReorderTargetID = targetWindowID
-        guard let sourceIndex = pinnedWindows.firstIndex(where: { $0.id == windowID }),
-              let destinationIndex = pinnedWindows.firstIndex(where: { $0.id == targetWindowID }),
+    /// Moves the dragged item to the position it was dropped on.
+    ///
+    /// The index counts the items that stay in the layout, which is the position the indicator
+    /// showed while the item was dragged.
+    private func applyPendingReorder() {
+        guard let draggedWindowID, let destinationIndex = model.dragInsertionIndex else { return }
+        guard let sourceIndex = pinnedWindows.firstIndex(where: { $0.id == draggedWindowID }),
               sourceIndex != destinationIndex
         else { return }
         onReorderWindows(sourceIndex, destinationIndex)
     }
 
+    /// Handles the release of the pointer.
+    private func releaseDrag() {
+        guard let draggedWindowID,
+              let window = pinnedWindows.first(where: { $0.id == draggedWindowID })
+        else { return }
+        finishDrag(for: window)
+    }
+
+    /// Ends the drag: the item is removed when it was released outside the panel, and the new
+    /// position is applied.
+    private func finishDrag(for window: PinnedWindow) {
+        guard draggedWindowID == window.id else { return }
+        // The items slide to their new place instead of jumping.
+        withAnimation(.easeOut(duration: 0.12)) {
+            onDragEnded(window)
+            applyPendingReorder()
+            endDrag()
+        }
+    }
+
+    /// Gives up a drag that is no longer running.
+    private func cancelDrag() {
+        guard draggedWindowID != nil else { return }
+        endDrag()
+    }
+
+    /// Puts the item back and clears the drag state.
+    private func endDrag() {
+        withAnimation(.easeOut(duration: 0.12)) {
+            draggedWindowID = nil
+        }
+        didDragMove = false
+        model.onDragFinished()
+    }
 }
 
 private struct DockItemFramePreferenceKey: PreferenceKey {

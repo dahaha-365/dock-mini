@@ -18,17 +18,3 @@ enum PinnedWindowAvailabilityResolver {
         return isWindowCurrent ? .available : .windowUnavailable
     }
 }
-
-enum WindowLifecycleRefreshPolicy {
-    static func shouldRevalidate(
-        pinnedProcessIdentifier: Int32?,
-        pinnedBundleIdentifier: String,
-        eventProcessIdentifier: Int32?,
-        eventBundleIdentifier: String?
-    ) -> Bool {
-        guard eventProcessIdentifier != nil || eventBundleIdentifier != nil else { return true }
-        let processMatches = eventProcessIdentifier.map { pinnedProcessIdentifier == $0 } ?? false
-        let bundleMatches = eventBundleIdentifier.map { pinnedBundleIdentifier == $0 } ?? false
-        return processMatches || bundleMatches
-    }
-}

@@ -9,16 +9,20 @@ final class DockController: ObservableObject {
     private var targetScreen: NSScreen?
     private var configuration = DockConfiguration()
     private var pinnedWindows: [PinnedWindow] = []
-    private var activationErrorMessage: String?
-    private var activationRequiresAccessibility = false
-    private var pinningMessage: String?
     private var pinningStatus: DragMonitorStatus?
     private var previewPanel: WindowPreviewPanel?
+    /// Whether the preview panel is currently on screen. The panel instance itself is reused.
+    private var isPreviewPanelVisible = false
+    /// Releases the preview panel after it has been idle.
+    private var previewPanelReclaimTask: Task<Void, Never>?
+    /// True while a pinned item is being dragged inside the panel.
+    private var isDraggingItem = false
+    private static let previewPanelIdleTimeout: Duration = .seconds(120)
     private var previewImage: CGImage?
     private var previewMessage: String?
     private var activePreviewID: UUID?
     private var pinnedSnapshots = CostBoundedCache<UUID, CGImage>(
-        maximumCost: 32 * 1024 * 1024,
+        maximumCost: 12 * 1024 * 1024,
         costOfValue: { $0.bytesPerRow * $0.height }
     )
     private var pinnedSnapshotMessages: [UUID: String] = [:]
@@ -26,8 +30,8 @@ final class DockController: ObservableObject {
     private var previewAspectRatios: [UUID: Double] = [:]
     var onActivateWindow: ((PinnedWindow) -> Void)?
     var onOpenAccessibilitySettings: (() -> Void)?
-    var onPreviewWindow: ((PinnedWindow, @escaping (CGImage?) -> Void) -> Void)?
-    var onCapturePinnedSnapshot: ((PinnedWindow, @escaping (CGImage?) -> Void) -> Void)?
+    var onPreviewWindow: ((PinnedWindow, @escaping (CGImage?, WindowServiceError?) -> Void) -> Void)?
+    var onCapturePinnedSnapshot: ((PinnedWindow, @escaping (CGImage?, WindowServiceError?) -> Void) -> Void)?
     var onStopPreview: (() -> Void)?
     var onOpenScreenRecordingSettings: (() -> Void)?
     var onRetryWindow: ((PinnedWindow) -> Void)?
@@ -35,6 +39,13 @@ final class DockController: ObservableObject {
     var onRemoveWindow: ((PinnedWindow) -> Void)?
     var onReorderWindows: ((Int, Int) -> Void)?
     var onConfigurationChange: ((DockConfiguration) -> Void)?
+    /// Reports a drag monitor status that deserves a notice. The panel shows no text, so the owner
+    /// presents it as a toast.
+    var onPinningStatusNotice: ((DragMonitorStatus) -> Void)?
+    /// Called when the dock panel becomes visible, so pinned content can be refreshed on demand.
+    var onPanelRevealed: (() -> Void)?
+    /// Called when the dock panel is hidden, so background refreshes can stop.
+    var onPanelHidden: (() -> Void)?
     private var previewStartTask: Task<Void, Never>?
     private var previewStopTask: Task<Void, Never>?
     private var previewGeneration: UInt64 = 0
@@ -65,10 +76,14 @@ final class DockController: ObservableObject {
             snapshotCaptureIDs.removeAll()
         }
         updatePanelContent()
-        pinningMessage = pinningStatus?.localizedMessage(language: configuration.language)
         positionPanel()
-        if previewPanel != nil && activeResizeHandle == nil {
-            showPreviewPanel()
+        if configuration.previewMode.showsPreview {
+            if isPreviewPanelVisible && activeResizeHandle == nil {
+                showPreviewPanel()
+            }
+        } else {
+            // Turning previews off closes an open preview and stops the capture session behind it.
+            stopPreview()
         }
         let effects = revealState.handle(.autoHideChanged(
             enabled: configuration.autoHide,
@@ -96,6 +111,10 @@ final class DockController: ObservableObject {
         _ = revealState.handle(.start(autoHide: configuration.autoHide))
         positionPanel()
         panel?.orderFrontRegardless()
+        if !configuration.autoHide {
+            // The panel starts visible, so pinned content is refreshed right away.
+            onPanelRevealed?()
+        }
     }
 
     func show() {
@@ -108,6 +127,7 @@ final class DockController: ObservableObject {
         if configuration.autoHide {
             apply(revealState.handle(.revealRequested))
         }
+        onPanelRevealed?()
     }
 
     func hide() {
@@ -125,6 +145,9 @@ final class DockController: ObservableObject {
 
     func pointerExited() {
         guard activeResizeHandle == nil else { return }
+        // A running drag keeps the panel on screen: the item is carried outside the panel and
+        // the panel must not slide away while it is dragged.
+        guard !isDraggingItem else { return }
         apply(revealState.handle(.pointerExited(
             autoHide: configuration.autoHide,
             delay: configuration.hideDelay
@@ -138,6 +161,7 @@ final class DockController: ObservableObject {
 
     private func previewPointerExited() {
         previewExited()
+        guard !isDraggingItem else { return }
         apply(revealState.handle(.previewExited(
             autoHide: configuration.autoHide,
             delay: configuration.hideDelay
@@ -151,9 +175,15 @@ final class DockController: ObservableObject {
                 cancelHideTask()
                 updateFrame(revealed: true, animate: true)
                 panel?.orderFrontRegardless()
+                onPanelRevealed?()
             case .hide:
                 updateFrame(revealed: false, animate: true)
                 panel?.orderFrontRegardless()
+                // A drag that is interrupted by the panel hiding must not leave the proxy behind or
+                // the item stuck in the dragged state.
+                panel?.endDragProxy()
+                panel?.resetDrag()
+                onPanelHidden?()
             case let .scheduleHide(delay):
                 scheduleHide(after: delay)
             case .cancelHide:
@@ -177,6 +207,9 @@ final class DockController: ObservableObject {
                 self.hideTaskGeneration == generation
             else { return }
             self.hideTask = nil
+            // A running drag keeps the panel on screen. The hide is requested again when the
+            // drag ends.
+            guard !self.isDraggingItem else { return }
             self.apply(self.revealState.handle(.hideDelayElapsed))
         }
     }
@@ -393,7 +426,7 @@ final class DockController: ObservableObject {
             targetScreen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main
         }
         positionPanel()
-        if previewPanel != nil {
+        if isPreviewPanelVisible {
             showPreviewPanel()
         }
     }
@@ -516,7 +549,7 @@ final class DockController: ObservableObject {
             return
         }
         let generation = snapshotGeneration
-        onCapturePinnedSnapshot(window) { [weak self] image in
+        onCapturePinnedSnapshot(window) { [weak self] image, error in
             guard let self else { return }
             self.snapshotCaptureIDs.remove(window.id)
             guard self.isStarted,
@@ -527,7 +560,11 @@ final class DockController: ObservableObject {
             guard let image else {
                 self.pinnedSnapshotMessages.removeValue(forKey: window.id)
                 if self.activePreviewID == window.id {
-                    self.previewMessage = DragMonitorStatus.previewUnavailable.message
+                    self.previewMessage = Self.previewMessage(
+                        for: nil,
+                        error: error,
+                        language: self.configuration.language
+                    )
                     self.showPreviewPanel()
                 }
                 return
@@ -543,25 +580,20 @@ final class DockController: ObservableObject {
         }
     }
 
-    func setActivationError(message: String?, requiresAccessibility: Bool) {
-        activationErrorMessage = message
-        activationRequiresAccessibility = requiresAccessibility
-        updatePanelContent()
-    }
-
+    /// Reports a change of the drag monitor status. The panel shows no text, so the notice is
+    /// presented as a toast by the owner.
     func setPinningStatus(_ status: DragMonitorStatus) {
         pinningStatus = status
         switch status {
-        case .inputMonitoringRequired, .accessibilityDenied, .eventTapUnavailable, .eventTapDisabled:
-            pinningMessage = status.localizedMessage(language: configuration.language)
-            updatePanelContent()
-        case .windowNotPinned, .windowNoLongerAvailable, .windowAlreadyPinned:
-            pinningMessage = status.localizedMessage(language: configuration.language)
-            updatePanelContent()
-            show()
-        case .listening:
-            pinningMessage = nil
-            updatePanelContent()
+        case .inputMonitoringRequired, .accessibilityDenied, .eventTapUnavailable, .eventTapDisabled,
+             .windowNotPinned, .windowNoLongerAvailable, .windowAlreadyPinned:
+            onPinningStatusNotice?(status)
+            switch status {
+            case .windowNotPinned, .windowNoLongerAvailable, .windowAlreadyPinned:
+                show()
+            default:
+                break
+            }
         default:
             break
         }
@@ -573,9 +605,6 @@ final class DockController: ObservableObject {
             pinnedWindows: pinnedWindows,
             dropInsertionIndex: dropInsertionIndex,
             onActivateWindow: { [weak self] window in self?.onActivateWindow?(window) },
-            activationErrorMessage: activationErrorMessage,
-            activationRequiresAccessibility: activationRequiresAccessibility,
-            pinningMessage: pinningMessage,
             onOpenAccessibilitySettings: { [weak self] in self?.onOpenAccessibilitySettings?() },
             onPreviewEntered: { [weak self] window in self?.previewEntered(window) },
             onPreviewExited: { [weak self] in self?.previewExited() },
@@ -590,12 +619,31 @@ final class DockController: ObservableObject {
             onReorderWindows: { [weak self] from, to in self?.onReorderWindows?(from, to) },
             onMovePanel: { [weak self] translation in self?.movePanel(by: translation) ?? () },
             onMoveDragStarted: { [weak self] in self?.beginMovingPanel() },
-            onResizePanel: { [weak self] handle, translation in self?.resizePanel(handle: handle, by: translation) ?? () }
+            onResizePanel: { [weak self] handle, translation in self?.resizePanel(handle: handle, by: translation) ?? () },
+            onDragStateChanged: { [weak self] dragging in
+                guard let self else { return }
+                self.isDraggingItem = dragging
+                // An open preview would sit under the pointer while the item is dragged.
+                if dragging { self.stopPreview() }
+                // The preview panel must not take the pointer events of a running drag.
+                self.previewPanel?.ignoresMouseEvents = dragging
+                guard !dragging else { return }
+                // The panel stayed on screen during the drag. The pointer is usually outside it
+                // now, so the panel may hide again.
+                if let panel = self.panel, !panel.frame.contains(NSEvent.mouseLocation) {
+                    self.pointerExited()
+                }
+            }
         )
     }
 
     private func previewEntered(_ window: PinnedWindow) {
         guard window.availability == .available else { return }
+        // With previews turned off, hovering a pinned item shows nothing; clicking still activates it.
+        guard configuration.previewMode.showsPreview else { return }
+        // While an item is dragged, the pointer crosses the preview panel and the preview would
+        // open and close again and again, capturing an image on every round.
+        guard !isDraggingItem else { return }
         cancelPreviewStopTask()
         guard activePreviewID != window.id else { return }
         cancelPreviewStartTask()
@@ -613,18 +661,18 @@ final class DockController: ObservableObject {
             self.previewImage = nil
             self.previewMessage = DockStrings.text(.loadingPreview, language: self.configuration.language)
             self.showPreviewPanel()
-            let deliver: (CGImage?) -> Void = { [weak self] image in
+            let deliver: (CGImage?, WindowServiceError?) -> Void = { [weak self] image, error in
                 guard let self, self.previewGeneration == generation else { return }
                 if let image {
                     self.previewAspectRatios[window.id] = Self.aspectRatio(of: image)
                 }
                 self.previewImage = image
-                self.previewMessage = image == nil ? DragMonitorStatus.previewUnavailable.message : nil
+                self.previewMessage = Self.previewMessage(for: image, error: error, language: self.configuration.language)
                 self.showPreviewPanel()
             }
             if self.configuration.previewMode == .pinnedSnapshot {
                 if let snapshot = self.pinnedSnapshots.value(for: window.id) {
-                    deliver(snapshot)
+                    deliver(snapshot, nil)
                 } else if let message = self.pinnedSnapshotMessages[window.id] {
                     self.previewMessage = message
                     self.showPreviewPanel()
@@ -637,10 +685,24 @@ final class DockController: ObservableObject {
                     self.showPreviewPanel()
                     self.captureSnapshotForPinnedWindow(window)
                 }
-            } else {
+            } else if self.configuration.previewMode == .live {
                 self.onPreviewWindow?(window, deliver)
             }
         }
+    }
+
+    /// The message shown in the preview panel. A window that exists but is not on screen gets its own
+    /// wording, because it is a different situation from a window that is gone.
+    private static func previewMessage(
+        for image: CGImage?,
+        error: WindowServiceError?,
+        language: DockLanguage
+    ) -> String? {
+        if image != nil { return nil }
+        if error == .windowNotVisible {
+            return DockStrings.text(.windowNotVisible, language: language)
+        }
+        return DragMonitorStatus.previewUnavailable.message
     }
 
     private func previewExited() {
@@ -676,7 +738,9 @@ final class DockController: ObservableObject {
     }
 
     private func stopPreview() {
-        let wasPreviewActive = activePreviewID != nil || previewPanel != nil
+        // The panel instance is kept and only hidden: recreating the panel and its SwiftUI tree
+        // for every hover churns the view and layer caches.
+        let wasPreviewActive = activePreviewID != nil || isPreviewPanelVisible
         previewGeneration &+= 1
         activePreviewID = nil
         cancelPreviewStartTask()
@@ -684,13 +748,36 @@ final class DockController: ObservableObject {
         onStopPreview?()
         previewImage = nil
         previewMessage = nil
+        isPreviewPanelVisible = false
         previewPanel?.orderOut(nil)
-        previewPanel = nil
+        // The captured frame is released with the preview; the panel itself is reclaimed later.
+        previewPanel?.releaseContent()
+        schedulePreviewPanelReclaim()
         if wasPreviewActive && isStarted {
             apply(revealState.handle(.previewExited(
                 autoHide: configuration.autoHide,
                 delay: configuration.hideDelay
             )))
+        }
+    }
+
+    /// Reclaims the preview panel after it has been unused for a while.
+    ///
+    /// The panel holds a hosting view, a SwiftUI tree and a material backing store. Keeping it for
+    /// the rest of the session is wasteful once the user stops previewing, so it is released after
+    /// an idle period and recreated on demand.
+    private func schedulePreviewPanelReclaim() {
+        previewPanelReclaimTask?.cancel()
+        previewPanelReclaimTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: Self.previewPanelIdleTimeout)
+            } catch {
+                return
+            }
+            guard let self, !self.isPreviewPanelVisible, self.activePreviewID == nil else { return }
+            self.previewPanel?.releaseContent()
+            self.previewPanel = nil
+            self.previewPanelReclaimTask = nil
         }
     }
 
@@ -717,6 +804,8 @@ final class DockController: ObservableObject {
                 self?.previewPointerExited()
             }
         }
+        previewPanelReclaimTask?.cancel()
+        previewPanelReclaimTask = nil
         let previewMessageText = previewMessage == DragMonitorStatus.previewUnavailable.message
             ? DockStrings.text(.previewUnavailableStatus, language: configuration.language)
             : previewMessage
@@ -748,6 +837,7 @@ final class DockController: ObservableObject {
             },
             onOpenScreenRecordingSettings: { [weak self] in self?.onOpenScreenRecordingSettings?() }
         )
+        isPreviewPanelVisible = true
     }
 
     var windowDiscoveryBounds: CGRect {

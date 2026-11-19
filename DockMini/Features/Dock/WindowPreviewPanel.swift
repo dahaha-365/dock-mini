@@ -1,12 +1,36 @@
 import AppKit
 import SwiftUI
 
+/// Observable state of the preview panel.
+///
+/// The panel updates its content many times per second while a live preview streams, so the
+/// content is driven by published values instead of rebuilding the SwiftUI tree for every frame.
+final class WindowPreviewContentModel: ObservableObject {
+    @Published var image: CGImage?
+    @Published var message: String?
+    @Published var showsSettingsButton = false
+    @Published var imageSize = CGSize(width: 320, height: 180)
+    @Published var panelSize = CGSize(width: 340, height: 180 + WindowPreviewGeometry.chromeHeight)
+    @Published var appName: String?
+    @Published var windowTitle: String?
+    @Published var showsWindowTitle = true
+    @Published var language: DockLanguage = .englishUS
+
+    var onPointerEntered: () -> Void = {}
+    var onPointerExited: () -> Void = {}
+    var onActivateWindow: () -> Void = {}
+    var onOpenScreenRecordingSettings: () -> Void = {}
+}
+
 @MainActor
 final class WindowPreviewPanel: NSPanel {
+    private let model: WindowPreviewContentModel
     private let hostingView: NSHostingView<WindowPreviewContent>
 
     init() {
-        hostingView = NSHostingView(rootView: WindowPreviewContent.placeholder())
+        let model = WindowPreviewContentModel()
+        self.model = model
+        hostingView = NSHostingView(rootView: WindowPreviewContent(model: model))
         // The panel's frame alone decides its size. Without this, the hosting view's content sizing can keep the
         // window at its previous, larger size, leaving an empty area when the preview gets shorter.
         hostingView.sizingOptions = []
@@ -49,24 +73,6 @@ final class WindowPreviewPanel: NSPanel {
         onActivateWindow: @escaping () -> Void,
         onOpenScreenRecordingSettings: @escaping () -> Void
     ) {
-        let content = { (panelSize: CGSize, imageSize: CGSize) in
-            WindowPreviewContent(
-                image: image,
-                message: message,
-                showsSettingsButton: showsSettingsButton,
-                imageSize: imageSize,
-                panelSize: panelSize,
-                appName: appName,
-                windowTitle: windowTitle,
-                showsWindowTitle: showsWindowTitle,
-                language: language,
-                onPointerEntered: onPointerEntered,
-                onPointerExited: onPointerExited,
-                onActivateWindow: onActivateWindow,
-                onOpenScreenRecordingSettings: onOpenScreenRecordingSettings
-            )
-        }
-
         let margin = WindowPreviewGeometry.screenMargin
         let availableWidth = max(1, visibleFrame.width - margin * 2)
         let availableHeight = max(1, visibleFrame.height - margin * 2)
@@ -77,7 +83,19 @@ final class WindowPreviewPanel: NSPanel {
             availableHeight: availableHeight,
             fixedPanelHeight: previewPanelHeight
         )
-        hostingView.rootView = content(layout.panelSize, layout.imageSize)
+        model.image = image
+        model.message = message
+        model.showsSettingsButton = showsSettingsButton
+        model.imageSize = layout.imageSize
+        model.panelSize = layout.panelSize
+        model.appName = appName
+        model.windowTitle = windowTitle
+        model.showsWindowTitle = showsWindowTitle
+        model.language = language
+        model.onPointerEntered = onPointerEntered
+        model.onPointerExited = onPointerExited
+        model.onActivateWindow = onActivateWindow
+        model.onOpenScreenRecordingSettings = onOpenScreenRecordingSettings
         let rect = WindowPreviewGeometry.frame(
             dockFrame: dockFrame,
             visibleFrame: visibleFrame,
@@ -97,6 +115,19 @@ final class WindowPreviewPanel: NSPanel {
         orderFrontRegardless()
     }
 
+    /// Releases the captured frame and the message while the panel stays hidden.
+    ///
+    /// A preview still is about 1.2 MB, and the layer backing store of a hidden panel keeps
+    /// another copy of it. Holding them until the next preview would keep that memory resident for
+    /// the rest of the session, so they are dropped as soon as the preview ends.
+    func releaseContent() {
+        model.image = nil
+        model.message = nil
+        model.appName = nil
+        model.windowTitle = nil
+        hostingView.layer?.contents = nil
+    }
+
     var onPointerEntered: (() -> Void)?
     var onPointerExited: (() -> Void)?
 
@@ -105,92 +136,68 @@ final class WindowPreviewPanel: NSPanel {
 }
 
 struct WindowPreviewContent: View {
-    let image: CGImage?
-    let message: String?
-    let showsSettingsButton: Bool
-    let imageSize: CGSize
-    let panelSize: CGSize
-    let appName: String?
-    let windowTitle: String?
-    let showsWindowTitle: Bool
-    let language: DockLanguage
-    let onPointerEntered: () -> Void
-    let onPointerExited: () -> Void
-    let onActivateWindow: () -> Void
-    let onOpenScreenRecordingSettings: () -> Void
-
-    static func placeholder() -> WindowPreviewContent {
-        WindowPreviewContent(
-            image: nil,
-            message: DockStrings.text(.loadingPreview, language: .englishUS),
-            showsSettingsButton: false,
-            imageSize: CGSize(width: 320, height: 180),
-            panelSize: CGSize(width: 340, height: 180 + WindowPreviewGeometry.chromeHeight),
-            appName: nil,
-            windowTitle: nil,
-            showsWindowTitle: true,
-            language: .englishUS,
-            onPointerEntered: {},
-            onPointerExited: {},
-            onActivateWindow: {},
-            onOpenScreenRecordingSettings: {}
-        )
-    }
+    @ObservedObject var model: WindowPreviewContentModel
 
     var body: some View {
         VStack(spacing: WindowPreviewGeometry.headerSpacing) {
             VStack(spacing: 2) {
-                if let appName {
+                if let appName = model.appName {
                     Text(appName)
                         .font(.body.weight(.semibold))
                         .lineLimit(1)
                 }
-                if let windowTitle, !windowTitle.isEmpty {
+                if let windowTitle = model.windowTitle, !windowTitle.isEmpty {
                     Text(windowTitle)
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
-            .frame(width: panelSize.width - 2 * WindowPreviewGeometry.contentPadding, height: WindowPreviewGeometry.headerAreaHeight)
+            .frame(width: model.panelSize.width - 2 * WindowPreviewGeometry.contentPadding, height: WindowPreviewGeometry.headerAreaHeight)
             .clipped()
             Group {
-                if let image {
+                if let image = model.image {
                     Image(decorative: image, scale: 1)
                         .resizable()
                         .interpolation(.high)
                         .aspectRatio(contentMode: .fit)
-                        .frame(width: imageSize.width, height: imageSize.height)
+                        .frame(width: model.imageSize.width, height: model.imageSize.height)
                         .contentShape(Rectangle())
-                        .onTapGesture(perform: onActivateWindow)
+                        .onTapGesture(perform: model.onActivateWindow)
                 } else {
                     VStack(spacing: 8) {
-                        Image(systemName: "macwindow")
-                            .font(.largeTitle)
+                        Group {
+                            if let symbol = SymbolImageCache.image(named: "macwindow", pointSize: 34, weight: .regular) {
+                                Image(nsImage: symbol)
+                            } else {
+                                Image(systemName: "macwindow")
+                                    .font(.largeTitle)
+                            }
+                        }
                             .foregroundStyle(.secondary)
-                        Text(message ?? DockStrings.text(.previewUnavailable, language: language))
+                        Text(model.message ?? DockStrings.text(.previewUnavailable, language: model.language))
                             .font(.body)
                             .foregroundStyle(.secondary)
-                        if showsSettingsButton {
-                            Button(DockStrings.text(.screenRecordingSettings, language: language), action: onOpenScreenRecordingSettings)
+                        if model.showsSettingsButton {
+                            Button(DockStrings.text(.screenRecordingSettings, language: model.language), action: model.onOpenScreenRecordingSettings)
                                 .buttonStyle(.borderless)
                         }
                     }
-                    .frame(width: imageSize.width, height: imageSize.height)
+                    .frame(width: model.imageSize.width, height: model.imageSize.height)
                 }
             }
             // Keep this region exactly the size computed for the image. Expanding it to all remaining
             // space leaves material-colored bars around portrait or otherwise height-constrained previews.
-            .frame(width: imageSize.width, height: imageSize.height)
+            .frame(width: model.imageSize.width, height: model.imageSize.height)
         }
         .padding(WindowPreviewGeometry.contentPadding)
-        .frame(width: panelSize.width, height: panelSize.height)
-        .animation(.easeInOut(duration: WindowPreviewGeometry.transitionDuration), value: panelSize)
-        .animation(.easeInOut(duration: WindowPreviewGeometry.transitionDuration), value: imageSize)
+        .frame(width: model.panelSize.width, height: model.panelSize.height)
+        .animation(.easeInOut(duration: WindowPreviewGeometry.transitionDuration), value: model.panelSize)
+        .animation(.easeInOut(duration: WindowPreviewGeometry.transitionDuration), value: model.imageSize)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onHover { inside in
-            if inside { onPointerEntered() } else { onPointerExited() }
+            if inside { model.onPointerEntered() } else { model.onPointerExited() }
         }
     }
 }

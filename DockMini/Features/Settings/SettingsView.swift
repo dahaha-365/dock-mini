@@ -83,21 +83,28 @@ struct SettingsView: View {
                 )) {
                     Text(t(.livePreview)).tag(WindowPreviewMode.live)
                     Text(t(.captureWhenPinned)).tag(WindowPreviewMode.pinnedSnapshot)
+                    Text(t(.disabled)).tag(WindowPreviewMode.disabled)
                 }
-                Text(t(.snapshotHelp))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                slider(t(.previewPanelSize), keyPath: \.previewPanelWidth, range: DockConfiguration.previewPanelWidthRange, unit: "pt")
-                Toggle(t(.automaticPreviewHeight), isOn: Binding(
-                    get: { environment.configuration.automaticallySizesPreviewHeight },
-                    set: { automatic in
-                        var next = environment.configuration
-                        next.automaticallySizesPreviewHeight = automatic
-                        environment.updateConfiguration(next)
+                if environment.configuration.previewMode == .disabled {
+                    Text(t(.previewOffHelp))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(t(.snapshotHelp))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    slider(t(.previewPanelSize), keyPath: \.previewPanelWidth, range: DockConfiguration.previewPanelWidthRange, unit: "pt")
+                    Toggle(t(.automaticPreviewHeight), isOn: Binding(
+                        get: { environment.configuration.automaticallySizesPreviewHeight },
+                        set: { automatic in
+                            var next = environment.configuration
+                            next.automaticallySizesPreviewHeight = automatic
+                            environment.updateConfiguration(next)
+                        }
+                    ))
+                    if !environment.configuration.automaticallySizesPreviewHeight {
+                        slider(t(.previewPanelHeight), keyPath: \.previewPanelHeight, range: DockConfiguration.previewPanelHeightRange, unit: "pt")
                     }
-                ))
-                if !environment.configuration.automaticallySizesPreviewHeight {
-                    slider(t(.previewPanelHeight), keyPath: \.previewPanelHeight, range: DockConfiguration.previewPanelHeightRange, unit: "pt")
                 }
             }
 

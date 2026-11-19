@@ -9,7 +9,7 @@ Pin-time previews retain one `CGImage` for each pinned window, and live preview 
 
 ## Decision
 
-Retain pin-time images in a 32 MiB least-recently-used cache, charging each image by `bytesPerRow × height`. Remove entries when their pin is removed and clear the cache on preview-mode changes or app shutdown. If an image was evicted, capture it again when that pin is next previewed.
+Retain pin-time images in a 12 MiB least-recently-used cache, charging each image by `bytesPerRow × height`. Remove entries when their pin is removed and clear the cache on preview-mode changes or app shutdown. If an image was evicted, capture it again when that pin is next previewed.
 
 For live preview, buffer only the latest undelivered frame and schedule at most one main-queue delivery. Newer frames replace stale pending frames. Continue to stop the `SCStream` when the preview ends.
 
@@ -21,4 +21,6 @@ For live preview, buffer only the latest undelivered frame and schedule at most 
 
 ## Consequences
 
-The retained pin-time image cache is bounded to approximately 32 MiB, excluding the currently displayed image, in-flight capture buffers, and framework overhead. Evicted stills may need to be recaptured on hover and can fail if permissions or window availability change. Live preview may skip intermediate frames under backpressure, preferring freshness to playback completeness. Physical memory behavior and capture recovery require manual verification on Apple Silicon macOS.
+The retained pin-time image cache is bounded to approximately 12 MiB (each snapshot at the 640×480 capture cap is about 1.2 MiB decoded, so the bound keeps roughly nine stills), excluding the currently displayed image, in-flight capture buffers, and framework overhead. Evicted stills may need to be recaptured on hover and can fail if permissions or window availability change. Live preview may skip intermediate frames under backpressure, preferring freshness to playback completeness. Physical memory behavior and capture recovery require manual verification on Apple Silicon macOS.
+
+Live-preview frame conversion (Core Image `CGImage` from each `CMSampleBuffer`) reuses one shared static `CIContext` across stream outputs instead of building a new Metal-backed context per hover session, following Apple's guidance to create a `CIContext` once and reuse it.

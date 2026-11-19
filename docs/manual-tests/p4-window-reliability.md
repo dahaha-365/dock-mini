@@ -23,8 +23,11 @@ Run on physical Apple Silicon macOS with a stable signing identity. Do not reset
 
 1. Quit an app with pinned windows. Verify its items are marked “App closed” and remain explicitly removable.
 2. Reopen the app. A newly created window must not silently replace the old pinned identity; repin if needed.
-3. Change Spaces/activate unrelated apps and confirm still-running pinned windows are revalidated without title-based substitution.
+3. Change Spaces/activate unrelated apps and confirm still-running pinned windows are revalidated without title-based substitution. Pinned content refreshes when the dock panel is revealed or the menu-bar menu opens, so a change made while the panel is hidden appears on the next reveal or menu opening.
 4. Revoke Input Monitoring or Accessibility, return to Dock Mini and retry. Verify monitoring stops or reports the correct recoverable permission state.
 5. Quit Dock Mini during monitoring/preview. Verify event tap, workspace observers and capture stream are stopped.
+6. Leave Dock Mini idle for several minutes and check its memory use in Activity Monitor. It must stay flat; Dock Mini does not scan windows while nothing is shown.
+7. Rename a pinned window in another app, then reveal the dock panel. Verify the pinned item shows the new title, and that the title is not refreshed while the panel stays hidden.
+8. Pin a tab of a Terminal window that has several tabs, switch to another tab, then click the pinned item. Verify the item stays available, Terminal comes to the front and the panel explains that the window cannot be raised directly. Switching back to the pinned tab and clicking again must activate it. See `docs/adr/032-activate-windows-that-exist.md`.
 
 Record macOS version, display arrangement, Space/full-screen mode, signing identity, and pass/fail. Do not record window titles or content screenshots.

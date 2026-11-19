@@ -21,12 +21,14 @@ final class WindowActivationService: WindowActivating {
             throw WindowServiceError.accessibilityDenied
         }
 
-        let candidates = try await windowDiscovery.visibleWindowCandidates()
+        // The full session list is used, not only the visible one: a window can exist while it is
+        // not on screen, for example when it is an inactive tab of a tabbed application.
+        let candidates = try await windowDiscovery.allSessionWindowCandidates()
         guard let target = WindowCandidateResolver.currentCandidate(for: window, among: candidates) else {
             throw WindowServiceError.windowNoLongerAvailable
         }
 
-        let applicationElement = AXUIElementCreateApplication(pid_t(pid))
+        let applicationElement = AXApplicationCache.shared.application(for: pid)
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
             applicationElement,
@@ -57,7 +59,12 @@ final class WindowActivationService: WindowActivating {
             return candidate.matchesRuntimeIdentity(of: target)
         }
         guard matchingWindows.count == 1, let targetWindow = matchingWindows.first else {
-            throw WindowServiceError.accessibilityElementUnavailable
+            // The window is still in the session, but the application does not expose it as an
+            // addressable Accessibility window right now. An inactive tab of a tabbed application
+            // cannot be raised from the outside, so the application is brought to the front
+            // instead and the caller reports the limitation.
+            app.activate(options: [.activateIgnoringOtherApps])
+            throw WindowServiceError.windowNotActivatable
         }
 
         guard app.activate(options: [.activateIgnoringOtherApps]) else {
@@ -105,4 +112,23 @@ enum WindowServiceError: Error {
     case accessibilityElementUnavailable
     case windowNoLongerAvailable
     case unsupportedWindow
+    /// The window still exists, but the application cannot address it right now, for example an
+    /// inactive tab of a tabbed application.
+    case windowNotActivatable
+    /// The window still exists but is not on screen, so it cannot be streamed live.
+    case windowNotVisible
+
+    /// Whether a failed activation means the pinned window itself is gone.
+    ///
+    /// A window that exists but cannot be raised right now stays available: it is still pinned and
+    /// it becomes reachable again as soon as the application brings it forward.
+    var marksPinnedWindowUnavailable: Bool {
+        switch self {
+        case .windowNotActivatable, .unsupportedWindow, .windowNotVisible:
+            return false
+        case .missingRuntimeIdentity, .processNotRunning, .accessibilityDenied,
+             .accessibilityElementUnavailable, .windowNoLongerAvailable:
+            return true
+        }
+    }
 }

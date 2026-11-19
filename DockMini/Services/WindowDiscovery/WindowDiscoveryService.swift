@@ -15,7 +15,7 @@ final class WindowDiscoveryService: WindowDiscovering {
             return []
         }
 
-        return rows.compactMap(makeCandidate(from:))
+        return makeCandidates(from: rows)
     }
 
     func frontmostWindowCandidate(processIdentifier: Int32, excludingProcessID: Int32) -> WindowCandidate? {
@@ -26,10 +26,10 @@ final class WindowDiscoveryService: WindowDiscovering {
             [.optionOnScreenOnly, .excludeDesktopElements],
             kCGNullWindowID
         ) as? [[String: Any]] else { return nil }
-        guard rows.compactMap(makeCandidate(from:)).contains(where: {
+        guard makeCandidates(from: rows).contains(where: {
             $0.processIdentifier == processIdentifier && $0.processIdentifier != excludingProcessID
         }) else { return nil }
-        let app = AXUIElementCreateApplication(pid_t(processIdentifier))
+        let app = AXApplicationCache.shared.application(for: processIdentifier)
         for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
             var windowReference: CFTypeRef?
             guard AXUIElementCopyAttributeValue(app, attribute as CFString, &windowReference) == .success,
@@ -37,8 +37,8 @@ final class WindowDiscoveryService: WindowDiscovering {
                   CFGetTypeID(windowReference) == AXUIElementGetTypeID()
             else { continue }
             let window = unsafeBitCast(windowReference, to: AXUIElement.self)
-            guard let bounds = accessibilityBounds(of: window) else { continue }
-            let title = accessibilityTitle(of: window)
+            guard let bounds = Self.accessibilityBounds(of: window) else { continue }
+            let title = Self.accessibilityTitle(of: window)
             if let candidate = candidates(
                 forAccessibilityBounds: bounds,
                 title: title,
@@ -51,23 +51,53 @@ final class WindowDiscoveryService: WindowDiscovering {
     }
 
     func allSessionWindowCandidates() async throws -> [WindowCandidate] {
+        allWindowCandidates()
+    }
+
+    /// Every window of the session in one enumeration. A refresh pass matches all pinned windows
+    /// against this list instead of enumerating once per pinned window.
+    func allWindowCandidates() -> [WindowCandidate] {
         guard let rows = CGWindowListCopyWindowInfo(
             [.optionAll, .excludeDesktopElements],
             kCGNullWindowID
-        ) as? [[String: Any]] else {
-            return []
+        ) as? [[String: Any]] else { return [] }
+        var bundleIdentifiers: [Int32: String] = [:]
+        return rows.compactMap { makeCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }
+    }
+
+    /// One snapshot of the session's windows plus the real windows of the requested apps.
+    func windowSnapshot(forBundleIdentifiers bundleIdentifiers: [String]) -> WindowRefreshSnapshot {
+        let allCandidates = allWindowCandidates()
+        var snapshot = WindowRefreshSnapshot(allCandidates: allCandidates)
+        var accessibilityFrames: [Int32: [CGRect]] = [:]
+        for bundleIdentifier in bundleIdentifiers {
+            snapshot.reattachableByBundleIdentifier[bundleIdentifier] = reattachableCandidates(
+                for: bundleIdentifier,
+                among: allCandidates,
+                accessibilityFrames: &accessibilityFrames
+            )
         }
-        return rows.compactMap(makeCandidate(from:))
+        return snapshot
     }
 
     /// Uses the app's Accessibility standard-window count when available, mapping each entry to a distinct
     /// real-sized CoreGraphics window. Falls back to all real-sized app windows if Accessibility is unavailable.
     func reattachableWindowCandidates(bundleIdentifier: String) -> [WindowCandidate] {
-        guard let rows = CGWindowListCopyWindowInfo(
-            [.optionAll, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else { return [] }
-        let realWindows = rows.compactMap(makeCandidate(from:)).filter {
+        let allCandidates = allWindowCandidates()
+        var accessibilityFrames: [Int32: [CGRect]] = [:]
+        return reattachableCandidates(
+            for: bundleIdentifier,
+            among: allCandidates,
+            accessibilityFrames: &accessibilityFrames
+        )
+    }
+
+    private func reattachableCandidates(
+        for bundleIdentifier: String,
+        among allCandidates: [WindowCandidate],
+        accessibilityFrames: inout [Int32: [CGRect]]
+    ) -> [WindowCandidate] {
+        let realWindows = allCandidates.filter {
             $0.bundleIdentifier == bundleIdentifier && WindowReattachmentResolver.isRealWindow($0)
         }
         guard AXIsProcessTrusted() else {
@@ -77,7 +107,13 @@ final class WindowDiscoveryService: WindowDiscovering {
         var choices: [WindowCandidate] = []
         for processIdentifier in Set(realWindows.map(\.processIdentifier)) {
             let processWindows = realWindows.filter { $0.processIdentifier == processIdentifier }
-            let frames = standardWindowFrames(processIdentifier: processIdentifier)
+            let frames: [CGRect]
+            if let cached = accessibilityFrames[processIdentifier] {
+                frames = cached
+            } else {
+                frames = standardWindowFrames(processIdentifier: processIdentifier)
+                accessibilityFrames[processIdentifier] = frames
+            }
             guard !frames.isEmpty else {
                 choices += processWindows
                 continue
@@ -96,7 +132,8 @@ final class WindowDiscoveryService: WindowDiscovering {
         else { return nil }
         // Front-to-back. The first window whose frame is one of its app's standard windows is the dragged window:
         // overlays (common in Chrome) are skipped, and helper processes that host web content are irrelevant.
-        let hitCandidates = rows.compactMap(makeHitTestCandidate(from:)).filter {
+        var bundleIdentifiers: [Int32: String] = [:]
+        let hitCandidates = rows.compactMap { makeHitTestCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }.filter {
             $0.processIdentifier != excludingProcessID &&
                 !$0.bundleIdentifier.isEmpty &&
                 $0.bounds.contains(point)
@@ -132,7 +169,7 @@ final class WindowDiscoveryService: WindowDiscovering {
     private func standardWindowFrames(processIdentifier: Int32) -> [CGRect] {
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
-            AXUIElementCreateApplication(pid_t(processIdentifier)),
+            AXApplicationCache.shared.application(for: processIdentifier),
             kAXWindowsAttribute as CFString,
             &windowsReference
         ) == .success, let windows = windowsReference as? [AXUIElement] else { return [] }
@@ -141,7 +178,7 @@ final class WindowDiscoveryService: WindowDiscovering {
             guard AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subroleReference) == .success,
                   (subroleReference as? String) == (kAXStandardWindowSubrole as String)
             else { return nil }
-            return accessibilityBounds(of: window)
+            return Self.accessibilityBounds(of: window)
         }
     }
 
@@ -149,20 +186,34 @@ final class WindowDiscoveryService: WindowDiscovering {
         currentCandidate(matching: candidate) != nil
     }
 
-    func liveTitle(for candidate: WindowCandidate) -> String? {
+    func liveTitle(for candidate: WindowCandidate) async -> String? {
+        guard AXIsProcessTrusted() else { return nil }
+        // The Accessibility round trip costs tens of milliseconds per app, so it runs off the main actor.
+        return await Task.detached(priority: .userInitiated) {
+            Self.accessibilityTitle(
+                processIdentifier: candidate.processIdentifier,
+                bounds: candidate.bounds
+            )
+        }.value
+    }
+
+    private nonisolated static func accessibilityTitle(
+        processIdentifier: Int32,
+        bounds: CGRect
+    ) -> String? {
         guard AXIsProcessTrusted() else { return nil }
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
-            AXUIElementCreateApplication(pid_t(candidate.processIdentifier)),
+            AXApplicationCache.shared.application(for: processIdentifier),
             kAXWindowsAttribute as CFString,
             &windowsReference
         ) == .success, let windows = windowsReference as? [AXUIElement] else { return nil }
         let matches = windows.filter { window in
-            accessibilityBounds(of: window).map { WindowCandidateResolver.boundsMatch($0, candidate.bounds) } ?? false
+            Self.accessibilityBounds(of: window).map { WindowCandidateResolver.boundsMatch($0, bounds) } ?? false
         }
         // Several windows with the same frame cannot be told apart by frame, so no title is reported for them.
         guard matches.count == 1 else { return nil }
-        return accessibilityTitle(of: matches[0])
+        return Self.accessibilityTitle(of: matches[0])
     }
 
     func currentCandidate(matching candidate: WindowCandidate) -> WindowCandidate? {
@@ -170,7 +221,7 @@ final class WindowDiscoveryService: WindowDiscovering {
             [.optionAll, .excludeDesktopElements],
             kCGNullWindowID
         ) as? [[String: Any]] else { return nil }
-        let current = rows.compactMap(makeCandidate(from:))
+        let current = makeCandidates(from: rows)
         return WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current)
     }
 
@@ -183,11 +234,11 @@ final class WindowDiscoveryService: WindowDiscovering {
         guard AXIsProcessTrusted(),
               let rows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
-        let current = rows.compactMap(makeCandidate(from:))
+        let current = makeCandidates(from: rows)
         guard let currentCandidate = WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current) else {
             return nil
         }
-        let app = AXUIElementCreateApplication(pid_t(candidate.processIdentifier))
+        let app = AXApplicationCache.shared.application(for: candidate.processIdentifier)
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windowsReference) == .success,
               let windows = windowsReference as? [AXUIElement]
@@ -205,7 +256,7 @@ final class WindowDiscoveryService: WindowDiscovering {
 
     private func animateWindow(_ window: AXUIElement, to target: CGPoint) async -> Bool {
         // AX positions use the same global top-left coordinate space as CGWindow bounds, not AppKit's bottom-left space.
-        let start = accessibilityBounds(of: window)?.origin ?? target
+        let start = Self.accessibilityBounds(of: window)?.origin ?? target
         for position in WindowRestoreAnimation.positions(from: start, to: target, frameCount: WindowRestoreAnimation.frameCount) {
             guard setPosition(position, of: window) else { return false }
             try? await Task.sleep(for: WindowRestoreAnimation.frameDelay)
@@ -223,15 +274,25 @@ final class WindowDiscoveryService: WindowDiscovering {
         NSRunningApplication(processIdentifier: pid_t(processIdentifier)) != nil
     }
 
-    private func makeCandidate(from row: [String: Any]) -> WindowCandidate? {
-        guard let candidate = makeHitTestCandidate(from: row),
+    private func makeCandidates(from rows: [[String: Any]]) -> [WindowCandidate] {
+        var bundleIdentifiers: [Int32: String] = [:]
+        return rows.compactMap { makeCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }
+    }
+
+    private func makeHitTestCandidates(from rows: [[String: Any]]) -> [WindowCandidate] {
+        var bundleIdentifiers: [Int32: String] = [:]
+        return rows.compactMap { makeHitTestCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }
+    }
+
+    private func makeCandidate(from row: [String: Any], bundleIdentifiers: inout [Int32: String]) -> WindowCandidate? {
+        guard let candidate = makeHitTestCandidate(from: row, bundleIdentifiers: &bundleIdentifiers),
               candidate.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              NSRunningApplication(processIdentifier: pid_t(candidate.processIdentifier))?.bundleIdentifier != nil
+              !candidate.bundleIdentifier.isEmpty
         else { return nil }
         return candidate
     }
 
-    private func makeHitTestCandidate(from row: [String: Any]) -> WindowCandidate? {
+    private func makeHitTestCandidate(from row: [String: Any], bundleIdentifiers: inout [Int32: String]) -> WindowCandidate? {
         guard
             let number = row[kCGWindowNumber as String] as? NSNumber,
             let pid = row[kCGWindowOwnerPID as String] as? NSNumber,
@@ -244,7 +305,14 @@ final class WindowDiscoveryService: WindowDiscovering {
         else { return nil }
         let processID = pid.int32Value
         guard processID > 0 else { return nil }
-        let bundleID = NSRunningApplication(processIdentifier: pid_t(processID))?.bundleIdentifier ?? ""
+        // One running-application lookup per process instead of one per window.
+        let bundleID: String
+        if let cached = bundleIdentifiers[processID] {
+            bundleID = cached
+        } else {
+            bundleID = NSRunningApplication(processIdentifier: pid_t(processID))?.bundleIdentifier ?? ""
+            bundleIdentifiers[processID] = bundleID
+        }
         var bounds = CGRect.zero
         guard CGRectMakeWithDictionaryRepresentation(boundsDictionary as CFDictionary, &bounds),
               bounds.width > 1,
@@ -261,7 +329,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         )
     }
 
-    private func accessibilityBounds(of element: AXUIElement) -> CGRect? {
+    private nonisolated static func accessibilityBounds(of element: AXUIElement) -> CGRect? {
         var positionReference: CFTypeRef?
         var sizeReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionReference) == .success,
@@ -281,7 +349,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         return CGRect(origin: position, size: size)
     }
 
-    private func accessibilityTitle(of element: AXUIElement) -> String? {
+    private nonisolated static func accessibilityTitle(of element: AXUIElement) -> String? {
         var reference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &reference) == .success else { return nil }
         return reference as? String
@@ -294,11 +362,11 @@ final class WindowDiscoveryService: WindowDiscovering {
         processIdentifier: Int32,
         among candidates: [WindowCandidate]
     ) -> WindowCandidate? {
-        guard let bounds = accessibilityBounds(of: element) else { return nil }
+        guard let bounds = Self.accessibilityBounds(of: element) else { return nil }
         return WindowCandidateResolver.uniqueCandidate(
             processIdentifier: processIdentifier,
             bounds: bounds,
-            title: accessibilityTitle(of: element),
+            title: Self.accessibilityTitle(of: element),
             among: candidates
         )
     }
@@ -308,7 +376,7 @@ final class WindowDiscoveryService: WindowDiscovering {
             [.optionOnScreenOnly, .excludeDesktopElements],
             kCGNullWindowID
         ) as? [[String: Any]] else { return nil }
-        let current = rows.compactMap(makeCandidate(from:)).filter { $0.processIdentifier == processIdentifier }
+        let current = makeCandidates(from: rows).filter { $0.processIdentifier == processIdentifier }
         return WindowCandidateResolver.uniqueCandidate(
             processIdentifier: processIdentifier,
             bounds: bounds,

@@ -10,8 +10,11 @@ protocol WindowDiscovering {
     /// The live window with the same runtime identity (window ID, process, app), carrying its current title and bounds.
     func currentCandidate(matching candidate: WindowCandidate) -> WindowCandidate?
     /// Title from Accessibility for the window at the candidate's frame, used when CoreGraphics hides titles.
-    func liveTitle(for candidate: WindowCandidate) -> String?
+    /// The Accessibility round trip is slow, so it runs off the main actor.
+    func liveTitle(for candidate: WindowCandidate) async -> String?
     func restoreWindowPosition(_ candidate: WindowCandidate) async -> Bool
+    /// One enumeration of the session's windows, shared by every pinned window in a refresh pass.
+    func windowSnapshot(forBundleIdentifiers bundleIdentifiers: [String]) -> WindowRefreshSnapshot
 }
 
 @MainActor
@@ -30,7 +33,7 @@ protocol WindowCapturing {
     func captureStill(for window: PinnedWindow) async throws -> CGImage
     func startPreview(
         for window: PinnedWindow,
-        onFrame: @escaping (CGImage?) -> Void
+        onFrame: @escaping (CGImage?, WindowServiceError?) -> Void
     ) async throws
     func stopPreview() async
 }

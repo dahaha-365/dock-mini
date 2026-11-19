@@ -45,6 +45,20 @@ final class DockConfigurationTests: XCTestCase {
         XCTAssertEqual(decoded.previewMode, .live)
     }
 
+    func testDisabledPreviewPreferenceIsPreserved() throws {
+        let configuration = DockConfiguration(previewMode: .disabled)
+        let data = try JSONEncoder().encode(configuration)
+        let decoded = try JSONDecoder().decode(DockConfiguration.self, from: data)
+
+        XCTAssertEqual(decoded.previewMode, .disabled)
+    }
+
+    func testOnlyDisabledPreviewModeSuppressesThePreview() {
+        XCTAssertFalse(WindowPreviewMode.disabled.showsPreview)
+        XCTAssertTrue(WindowPreviewMode.live.showsPreview)
+        XCTAssertTrue(WindowPreviewMode.pinnedSnapshot.showsPreview)
+    }
+
     func testOlderConfigurationDefaultsNewOptions() throws {
         let data = Data("{\"edge\":\"left\",\"dockLength\":360,\"thickness\":68}".utf8)
         let configuration = try JSONDecoder().decode(DockConfiguration.self, from: data)
@@ -934,33 +948,6 @@ final class DockConfigurationTests: XCTestCase {
             PinnedWindowAvailabilityResolver.resolve(isProcessRunning: true, isWindowCurrent: true),
             .available
         )
-    }
-
-    func testWindowLifecycleRefreshPolicyFiltersByPIDOrBundle() {
-        XCTAssertTrue(WindowLifecycleRefreshPolicy.shouldRevalidate(
-            pinnedProcessIdentifier: 100,
-            pinnedBundleIdentifier: "com.example.app",
-            eventProcessIdentifier: 100,
-            eventBundleIdentifier: "com.example.app"
-        ))
-        XCTAssertFalse(WindowLifecycleRefreshPolicy.shouldRevalidate(
-            pinnedProcessIdentifier: 101,
-            pinnedBundleIdentifier: "com.other.app",
-            eventProcessIdentifier: 100,
-            eventBundleIdentifier: "com.example.app"
-        ))
-        XCTAssertTrue(WindowLifecycleRefreshPolicy.shouldRevalidate(
-            pinnedProcessIdentifier: 101,
-            pinnedBundleIdentifier: "com.example.app",
-            eventProcessIdentifier: 100,
-            eventBundleIdentifier: "com.example.app"
-        ))
-        XCTAssertFalse(WindowLifecycleRefreshPolicy.shouldRevalidate(
-            pinnedProcessIdentifier: 101,
-            pinnedBundleIdentifier: "com.other.app",
-            eventProcessIdentifier: 100,
-            eventBundleIdentifier: nil
-        ))
     }
 
     func testWindowPinResolverRejectsDuplicateOrStaleIdentity() {
