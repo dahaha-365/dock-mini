@@ -79,7 +79,7 @@ final class AppEnvironment: ObservableObject {
         self.isPinnedPersistenceEnabled = dockStore.isPersistenceEnabled
         self.launchAtLoginState = launchAtLogin.state
         if dockStore.isPersistenceEnabled {
-            pinnedWindows = dockStore.items.map(PinnedWindow.init(restored:))
+            pinnedWindows = PinnedWindowOrder.restored(dockStore.items)
             pendingReattachmentCount = pinnedWindows.count
         }
         dockController.onActivateWindow = { [weak self] window in
@@ -578,7 +578,7 @@ final class AppEnvironment: ObservableObject {
         if enabled {
             dockStore.enable(with: pinnedWindows)
             if pinnedWindows.isEmpty {
-                pinnedWindows = dockStore.items.map(PinnedWindow.init(restored:))
+                pinnedWindows = PinnedWindowOrder.restored(dockStore.items)
             }
         } else {
             dockStore.disableAndClear()

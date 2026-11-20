@@ -11,6 +11,19 @@ enum PinnedWindowOrder {
         return updated
     }
 
+    /// Restores the saved entries.
+    ///
+    /// An entry that carries an identity another entry already uses is dropped: two items with the
+    /// same identity would share their hover state and their title, and the panel would show the
+    /// action of one on both.
+    static func restored(_ items: [PersistedPinnedWindow]) -> [PinnedWindow] {
+        var seen = Set<UUID>()
+        return items.compactMap { item in
+            guard seen.insert(item.id).inserted else { return nil }
+            return PinnedWindow(restored: item)
+        }
+    }
+
     static func movingItem<Value: Equatable>(in items: [Value], from source: Int, to destination: Int) -> [Value] {
         guard items.indices.contains(source), items.indices.contains(destination), source != destination else {
             return items
