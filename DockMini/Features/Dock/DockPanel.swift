@@ -669,7 +669,6 @@ private struct DockPanelContent: View {
     /// State actions floating over the icon on hover, so they take no layout space.
     @ViewBuilder
     private func itemActionOverlay(for window: PinnedWindow, iconSide: CGFloat) -> some View {
-        let pillTop = DockItemLayout.badgeInset + iconSide / 2 - 9
         switch window.availability {
         case .available:
             EmptyView()
@@ -682,16 +681,10 @@ private struct DockPanelContent: View {
                 onRetryWindow(window)
             }
         case .ownerTerminated:
-            ZStack(alignment: .top) {
-                Color.clear.allowsHitTesting(false)
-                Text(t(.appClosed))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.top, pillTop)
-                    .allowsHitTesting(false)
+            // The application is gone, so the window is restored the same way as a window that
+            // needs a new binding: the chooser offers the windows of the application again.
+            iconActionButton(systemName: "rectangle.stack", help: t(.chooseWindow), iconSide: iconSide, for: window) {
+                onRetryWindow(window)
             }
         }
     }

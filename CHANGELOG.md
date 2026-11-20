@@ -45,7 +45,7 @@ All notable project changes are documented here. Codex-authored commits add an e
 - Size the preview panel by its width: the image fills the width, a short image shrinks the panel height to fit, and a tall image caps the panel at three quarters of its width and shrinks the image inside it. Size changes animate.
 - Fix the Dock panel frame not following the pointer while resizing; only icons were updating. The automatic-position guard now applies to drags only.
 - List windows that share an exact frame with an off-Space window (for example, several Finder windows) by choosing the on-screen one.
-- Show the choose-window and try-again actions as circular system-symbol buttons on the icon, with their text in the tooltip, so long translations no longer overflow.
+- Show the choose-window and try-again actions as circular system-symbol buttons on the icon, with their text in the tooltip, so long translations no longer overflow. A pinned item whose application was closed uses the same button now instead of a text badge, so it restores its window the same way.
 - Widen the resize band to 10 pt, matching the end bands, so the resize cursor is easier to reach. Icon hit areas still take priority on thin panels.
 - Keep the released Dock panel position exactly as dropped. The edge clearance now applies only when the panel ends in a screen corner (within 8 pt of a corner), so dragging along an edge no longer pulls the panel back.
 - Measure Dock panel drags from the pointer position at the moment the panel starts moving, so the pointer and the panel's start frame share one baseline.
