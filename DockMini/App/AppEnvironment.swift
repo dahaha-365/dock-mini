@@ -8,18 +8,20 @@ final class AppEnvironment: ObservableObject {
     @Published var configuration = DockConfiguration()
     @Published private(set) var pinnedWindows: [PinnedWindow] = []
     @Published private(set) var dragMonitorStatus: DragMonitorStatus = .stopped
-    @Published private(set) var isInputMonitoringAuthorized = false
-    @Published private(set) var isAccessibilityAuthorized = false
-    @Published private(set) var isScreenRecordingAuthorized = false
     @Published private(set) var isPinnedPersistenceEnabled = false
     @Published private(set) var pendingReattachmentCount = 0
     @Published private(set) var isPinShortcutConflicting = false
-    @Published private(set) var permissionPromptHint: PrivacySettingsPane?
     @Published private(set) var launchAtLoginState: LaunchAtLoginState = .disabled
     @Published private(set) var launchAtLoginFailed = false
 
+    var isInputMonitoringAuthorized: Bool { permissionCoordinator.isInputMonitoringAuthorized }
+    var isAccessibilityAuthorized: Bool { permissionCoordinator.isAccessibilityAuthorized }
+    var isScreenRecordingAuthorized: Bool { permissionCoordinator.isScreenRecordingAuthorized }
+    var permissionPromptHint: PrivacySettingsPane? { permissionCoordinator.promptHint }
+
     let dockController: DockController
     var permissionManager: PermissionManaging
+    let permissionCoordinator: PermissionCoordinator
     let launchAtLogin: LaunchAtLoginManaging
     private let toast = ToastPresenter()
     private var settingsWindowController: SettingsWindowController?
@@ -36,8 +38,6 @@ final class AppEnvironment: ObservableObject {
     private var pinningWasRequested = false
     private var previousApplicationToken: NSObjectProtocol?
     private var previousFrontmostProcessIdentifier: Int32?
-    private var permissionStatusRefreshTask: Task<Void, Never>?
-    private var permissionPromptHintTask: Task<Void, Never>?
     /// Pinned window titles, bounds and availability are refreshed when the dock panel is revealed or
     /// the menu bar opens, not on a background timer, so an idle Dock Mini does not enumerate windows.
     private var pinnedContentNeedsRefresh = true
@@ -63,6 +63,7 @@ final class AppEnvironment: ObservableObject {
     ) {
         let permissionManager = injectedPermissionManager ?? PermissionManager()
         self.permissionManager = permissionManager
+        self.permissionCoordinator = PermissionCoordinator(permissionManager: permissionManager)
         self.launchAtLogin = injectedLaunchAtLogin ?? LaunchAtLoginService()
         self.dockController = DockController()
         self.axApplicationCache = axApplicationCache
@@ -104,7 +105,13 @@ final class AppEnvironment: ObservableObject {
         dockController.onOpenAccessibilitySettings = { [weak self] in
             self?.openAccessibilitySettings()
         }
-        self.permissionManager.onSettingsOpenFailed = { [weak self] pane in
+        permissionCoordinator.onPinningPermissionChanged = { [weak self] in
+            self?.refreshWindowPinningPermission()
+        }
+        permissionCoordinator.onWillOpenExternalSettings = { [weak self] in
+            self?.settingsWindowController?.prepareForExternalApplication()
+        }
+        permissionCoordinator.onSettingsOpenFailed = { [weak self] pane in
             self?.presentSettingsOpenFailure(pane)
         }
         dockController.onPreviewWindow = { [weak self] window, onFrame in
@@ -247,41 +254,7 @@ final class AppEnvironment: ObservableObject {
     }
 
     func refreshPermissionStatuses() {
-        let wasInputMonitoringAuthorized = isInputMonitoringAuthorized
-        let wasAccessibilityAuthorized = isAccessibilityAuthorized
-        isInputMonitoringAuthorized = permissionManager.inputMonitoringAuthorized()
-        isAccessibilityAuthorized = permissionManager.accessibilityAuthorized()
-        isScreenRecordingAuthorized = permissionManager.screenRecordingAuthorized()
-        if wasInputMonitoringAuthorized != isInputMonitoringAuthorized ||
-            wasAccessibilityAuthorized != isAccessibilityAuthorized {
-            refreshWindowPinningPermission()
-        }
-        if let permissionPromptHint, isAuthorized(permissionPromptHint) {
-            self.permissionPromptHint = nil
-        }
-    }
-
-    private func isAuthorized(_ pane: PrivacySettingsPane) -> Bool {
-        switch pane {
-        case .accessibility: permissionManager.accessibilityAuthorized()
-        case .inputMonitoring: permissionManager.inputMonitoringAuthorized()
-        case .screenRecording: permissionManager.screenRecordingAuthorized()
-        }
-    }
-
-    private func schedulePermissionPromptHint(for pane: PrivacySettingsPane) {
-        permissionPromptHint = nil
-        permissionPromptHintTask?.cancel()
-        permissionPromptHintTask = Task { @MainActor [weak self] in
-            do {
-                try await Task.sleep(for: .seconds(2))
-            } catch {
-                return
-            }
-            // A system prompt normally takes focus from Dock Mini, so an active app with no grant suggests none appeared.
-            guard let self, !self.isAuthorized(pane), NSApp.isActive else { return }
-            self.permissionPromptHint = pane
-        }
+        permissionCoordinator.refreshStatuses()
     }
 
     private func presentSettingsOpenFailure(_ pane: PrivacySettingsPane) {
@@ -293,51 +266,33 @@ final class AppEnvironment: ObservableObject {
     }
 
     func requestInputMonitoringPermission() {
-        _ = permissionManager.requestInputMonitoringAccess()
-        schedulePermissionPromptHint(for: .inputMonitoring)
-        refreshPermissionStatuses()
-        refreshWindowPinningPermission()
-        schedulePermissionStatusRefresh()
+        permissionCoordinator.requestInputMonitoring()
     }
 
     func requestAccessibilityPermission() {
-        _ = permissionManager.requestAccessibilityAccess()
-        schedulePermissionPromptHint(for: .accessibility)
-        refreshPermissionStatuses()
-        refreshWindowPinningPermission()
-        schedulePermissionStatusRefresh()
+        permissionCoordinator.requestAccessibility()
     }
 
     func requestScreenRecordingPermission() {
-        _ = permissionManager.requestScreenRecordingAccess()
-        schedulePermissionPromptHint(for: .screenRecording)
-        refreshPermissionStatuses()
-        schedulePermissionStatusRefresh()
+        permissionCoordinator.requestScreenRecording()
     }
 
     func refreshPermissionStatusAndRetry() {
         launchAtLoginState = launchAtLogin.state
-        refreshPermissionStatuses()
+        permissionCoordinator.refreshStatuses()
         refreshWindowPinningPermission()
-        schedulePermissionStatusRefresh()
     }
 
     func openInputMonitoringSettings() {
-        settingsWindowController?.prepareForExternalApplication()
-        permissionManager.openInputMonitoringSettings()
-        schedulePermissionStatusRefresh()
+        permissionCoordinator.openInputMonitoringSettings()
     }
 
     func openAccessibilitySettings() {
-        settingsWindowController?.prepareForExternalApplication()
-        permissionManager.openAccessibilitySettings()
-        schedulePermissionStatusRefresh()
+        permissionCoordinator.openAccessibilitySettings()
     }
 
     func openScreenRecordingSettings() {
-        settingsWindowController?.prepareForExternalApplication()
-        permissionManager.openScreenRecordingSettings()
-        schedulePermissionStatusRefresh()
+        permissionCoordinator.openScreenRecordingSettings()
     }
 
     func setLaunchAtLoginEnabled(_ enabled: Bool) {
@@ -361,28 +316,10 @@ final class AppEnvironment: ObservableObject {
     func applicationDidBecomeActive() {
         launchAtLoginState = launchAtLogin.state
         refreshPermissionStatuses()
-        schedulePermissionStatusRefresh()
+        permissionCoordinator.startStatusRefresh()
         settingsWindowController?.restoreAfterExternalApplication()
         guard pinningWasRequested else { return }
         startWindowPinning()
-    }
-
-    private func schedulePermissionStatusRefresh() {
-        permissionStatusRefreshTask?.cancel()
-        permissionStatusRefreshTask = Task { @MainActor [weak self] in
-            for _ in 0..<240 {
-                do {
-                    try await Task.sleep(for: .milliseconds(250))
-                } catch {
-                    return
-                }
-                guard let self else { return }
-                self.refreshPermissionStatuses()
-                if self.isInputMonitoringAuthorized && self.isAccessibilityAuthorized && self.isScreenRecordingAuthorized {
-                    return
-                }
-            }
-        }
     }
 
     /// Refreshes pinned window titles, bounds and availability from a single shared window snapshot.
@@ -800,10 +737,7 @@ final class AppEnvironment: ObservableObject {
     }
 
     func shutdown() {
-        permissionStatusRefreshTask?.cancel()
-        permissionStatusRefreshTask = nil
-        permissionPromptHintTask?.cancel()
-        permissionPromptHintTask = nil
+        permissionCoordinator.shutdown()
         stopPinnedContentCadence()
         pinningWasRequested = false
         dragMonitor.stop()
