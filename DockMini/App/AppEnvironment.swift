@@ -38,17 +38,7 @@ final class AppEnvironment: ObservableObject {
     private var pinningWasRequested = false
     private var previousApplicationToken: NSObjectProtocol?
     private var previousFrontmostProcessIdentifier: Int32?
-    /// Pinned window titles, bounds and availability are refreshed when the dock panel is revealed or
-    /// the menu bar opens, not on a background timer, so an idle Dock Mini does not enumerate windows.
-    private var pinnedContentNeedsRefresh = true
-    private var isRefreshingPinnedContent = false
-    private var pinnedContentRefreshRequested = false
-    private var pinnedContentRefreshCompletions: [() -> Void] = []
-    private var lastPinnedContentRefresh: Date?
-    /// Refresh cadence used while the dock panel stays visible, so a permanently shown panel still
-    /// shows current titles without polling the window list in the background.
-    private var pinnedContentCadenceTask: Task<Void, Never>?
-    private static let pinnedContentCadenceInterval: Duration = .seconds(10)
+    private var refreshCoordinator: PinnedContentRefreshCoordinator!
 
     init(
         windowDiscovery injectedDiscovery: WindowDiscovering? = nil,
@@ -151,12 +141,15 @@ final class AppEnvironment: ObservableObject {
         dockController.onChooseReattachment = { [weak self] window in
             self?.beginReattachment(id: window.id)
         }
+        refreshCoordinator = PinnedContentRefreshCoordinator { [weak self] in
+            await self?.performPinnedContentRefresh() ?? false
+        }
         dockController.onPanelRevealed = { [weak self] in
-            self?.startPinnedContentCadence()
-            self?.refreshPinnedContent()
+            self?.refreshCoordinator.startCadence()
+            self?.refreshCoordinator.refresh()
         }
         dockController.onPanelHidden = { [weak self] in
-            self?.stopPinnedContentCadence()
+            self?.refreshCoordinator.stopCadence()
         }
         dockController.apply(configuration)
         dockController.updatePinnedWindows(pinnedWindows)
@@ -328,51 +321,12 @@ final class AppEnvironment: ObservableObject {
     /// user looks at it while an idle Dock Mini stays quiet. The window list is enumerated once per
     /// pass and matched against every pinned window, instead of once per pinned window.
     func refreshPinnedContent(force: Bool = false, completion: (() -> Void)? = nil) {
-        let now = Date()
-        guard force || PinnedContentRefreshPolicy.shouldRefresh(
-            isStale: pinnedContentNeedsRefresh,
-            lastRefresh: lastPinnedContentRefresh,
-            now: now
-        ) else {
-            completion?()
-            return
-        }
-        if let completion {
-            pinnedContentRefreshCompletions.append(completion)
-        }
-        // A request that arrives while a pass runs is served by one follow-up pass afterwards.
-        pinnedContentRefreshRequested = true
-        guard !isRefreshingPinnedContent else { return }
-        isRefreshingPinnedContent = true
-        pinnedContentRefreshRequested = false
-        Task { @MainActor [weak self] in
-            await self?.performPinnedContentRefresh()
-        }
+        refreshCoordinator.refresh(force: force, completion: completion)
     }
 
-    /// Keeps the visible panel current with a slow cadence. It only runs while the panel is revealed,
-    /// so a hidden panel never polls the window list.
-    private func startPinnedContentCadence() {
-        guard pinnedContentCadenceTask == nil else { return }
-        pinnedContentCadenceTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: Self.pinnedContentCadenceInterval)
-                } catch {
-                    return
-                }
-                guard let self, !Task.isCancelled else { return }
-                self.refreshPinnedContent()
-            }
-        }
-    }
-
-    private func stopPinnedContentCadence() {
-        pinnedContentCadenceTask?.cancel()
-        pinnedContentCadenceTask = nil
-    }
-
-    private func performPinnedContentRefresh() async {
+    /// Runs one refresh pass against a single shared window snapshot. It returns whether the content
+    /// should stay marked stale, i.e. an entry is still waiting for a starting application's window.
+    private func performPinnedContentRefresh() async -> Bool {
         // Only saved entries that need a new window are re-bound, so the Accessibility lookups that
         // map app windows to real windows are requested for those apps alone.
         let reattachBundleIdentifiers = Set(
@@ -390,16 +344,7 @@ final class AppEnvironment: ObservableObject {
             updatePersistenceState()
         }
         logger.debug("Pinned content refreshed from \(snapshot.allCandidates.count) window candidates")
-        pinnedContentNeedsRefresh = waitsForWindowOfStartingApplication(snapshot: snapshot)
-        lastPinnedContentRefresh = Date()
-        isRefreshingPinnedContent = false
-        let completions = pinnedContentRefreshCompletions
-        pinnedContentRefreshCompletions.removeAll()
-        completions.forEach { $0() }
-        if pinnedContentRefreshRequested {
-            pinnedContentRefreshRequested = false
-            refreshPinnedContent(force: true)
-        }
+        return waitsForWindowOfStartingApplication(snapshot: snapshot)
     }
 
     /// Whether an entry waits for a window that its application has not created yet.
@@ -738,7 +683,7 @@ final class AppEnvironment: ObservableObject {
 
     func shutdown() {
         permissionCoordinator.shutdown()
-        stopPinnedContentCadence()
+        refreshCoordinator.shutdown()
         pinningWasRequested = false
         dragMonitor.stop()
         windowObservation.stop()
@@ -840,7 +785,7 @@ final class AppEnvironment: ObservableObject {
             // Enumerating windows is expensive, so an app switch only marks the content as stale.
             // The next reveal of the dock panel or opening of the menu bar refreshes titles, bounds
             // and availability from a single shared snapshot.
-            pinnedContentNeedsRefresh = true
+            refreshCoordinator.markStale()
             logger.debug("Workspace change marked pinned content stale")
         }
     }
@@ -895,6 +840,6 @@ final class AppEnvironment: ObservableObject {
     }
 
     /// Test-only read of the on-demand refresh staleness flag.
-    var testPinnedContentNeedsRefresh: Bool { pinnedContentNeedsRefresh }
+    var testPinnedContentNeedsRefresh: Bool { refreshCoordinator.testIsStale }
 #endif
 }
