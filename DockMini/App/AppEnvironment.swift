@@ -168,7 +168,7 @@ final class AppEnvironment: ObservableObject {
         pinningWasRequested = true
         refreshPermissionStatuses()
         startWindowPinning()
-        autoReattachUnambiguousSavedWindows()
+        autoReattachSavedWindows()
     }
 
     func startWindowPinning() {
@@ -226,7 +226,7 @@ final class AppEnvironment: ObservableObject {
                 self?.handleWindowLifecycle(event)
             }
         }
-        autoReattachUnambiguousSavedWindows()
+        autoReattachSavedWindows()
     }
 
     func refreshWindowPinningPermission() {
@@ -428,20 +428,20 @@ final class AppEnvironment: ObservableObject {
         // map app windows to real windows are requested for those apps alone.
         let reattachBundleIdentifiers = Set(
             pinnedWindows
-                .filter { $0.availability == .needsReattachment }
+                .filter { $0.availability.needsWindowBinding }
                 .map(\.bundleIdentifier)
         ).filter { !$0.isEmpty }
         let snapshot = windowDiscovery.windowSnapshot(forBundleIdentifiers: Array(reattachBundleIdentifiers))
         let update = applyPinnedContent(snapshot: snapshot)
         var changed = update.changed
         changed = await refreshHiddenTitles(update.titleLookups) || changed
-        changed = reattachUnambiguousSavedWindows(using: snapshot) || changed
+        changed = reattachSavedWindowsAutomatically(using: snapshot) || changed
         if changed {
             dockController.updatePinnedWindows(pinnedWindows)
             updatePersistenceState()
         }
         logger.debug("Pinned content refreshed from \(snapshot.allCandidates.count) window candidates")
-        pinnedContentNeedsRefresh = false
+        pinnedContentNeedsRefresh = waitsForWindowOfStartingApplication(snapshot: snapshot)
         lastPinnedContentRefresh = Date()
         isRefreshingPinnedContent = false
         let completions = pinnedContentRefreshCompletions
@@ -450,6 +450,20 @@ final class AppEnvironment: ObservableObject {
         if pinnedContentRefreshRequested {
             pinnedContentRefreshRequested = false
             refreshPinnedContent(force: true)
+        }
+    }
+
+    /// Whether an entry waits for a window that its application has not created yet.
+    ///
+    /// An application that is starting up shows no window in its first moments. The entry stays
+    /// unresolved until that window appears, so the content stays stale and the binding is retried
+    /// when the panel is revealed again. An application that does not run at all is not waited
+    /// for: its launch marks the content as stale.
+    private func waitsForWindowOfStartingApplication(snapshot: WindowRefreshSnapshot) -> Bool {
+        pinnedWindows.contains { entry in
+            guard entry.availability.needsWindowBinding else { return false }
+            guard snapshot.reattachableCandidates(for: entry.bundleIdentifier).isEmpty else { return false }
+            return windowDiscovery.isApplicationRunning(bundleIdentifier: entry.bundleIdentifier)
         }
     }
 
@@ -600,57 +614,60 @@ final class AppEnvironment: ObservableObject {
         updatePersistenceState()
     }
 
-    /// Binds restored entries automatically only when their app has exactly one eligible window.
-    /// Multiple candidates stay unresolved so the user chooses; titles are never used for matching.
-    func autoReattachUnambiguousSavedWindows() {
+    /// Binds restored entries automatically when the window of their application is unambiguous.
+    /// Several candidate windows stay unresolved so the user chooses; titles are never used for
+    /// matching when they are ambiguous.
+    func autoReattachSavedWindows() {
         Task { @MainActor in
-            guard pinnedWindows.contains(where: { $0.availability == .needsReattachment }) else { return }
-            let bundleIdentifiers = Set(
-                pinnedWindows
-                    .filter { $0.availability == .needsReattachment }
-                    .map(\.bundleIdentifier)
-            ).filter { !$0.isEmpty }
+            let waiting = pinnedWindows.filter { $0.availability.needsWindowBinding }
+            guard !waiting.isEmpty else { return }
+            let bundleIdentifiers = Set(waiting.map(\.bundleIdentifier)).filter { !$0.isEmpty }
             let snapshot = windowDiscovery.windowSnapshot(forBundleIdentifiers: Array(bundleIdentifiers))
-            guard reattachUnambiguousSavedWindows(using: snapshot) else { return }
+            guard reattachSavedWindowsAutomatically(using: snapshot) else { return }
             syncPinnedPersistence()
             updatePersistenceState()
             dockController.updatePinnedWindows(pinnedWindows)
         }
     }
 
-    /// Rebinds saved entries that have exactly one eligible window again, using one shared snapshot.
-    private func reattachUnambiguousSavedWindows(using snapshot: WindowRefreshSnapshot) -> Bool {
-        var didReattach = false
-        for savedWindow in pinnedWindows where savedWindow.availability == .needsReattachment {
-            let savedItem = PersistedPinnedWindow(window: savedWindow)
+    /// Rebinds saved entries whose application shows an unambiguous window again.
+    ///
+    /// An application that was restarted creates a new window, so the entry cannot be matched by
+    /// its runtime identity any more. The entry follows the window the application shows again when
+    /// that window is unambiguous, and stays unresolved when several windows remain. The user then
+    /// chooses a window for the entry.
+    private func reattachSavedWindowsAutomatically(using snapshot: WindowRefreshSnapshot) -> Bool {
+        var reboundCount = 0
+        for savedWindow in pinnedWindows where savedWindow.availability.needsWindowBinding {
             let eligible = snapshot.reattachableCandidates(for: savedWindow.bundleIdentifier)
                 .filter { !WindowPinResultResolver.isPinned($0, among: pinnedWindows) }
-            // The window that still carries the title of the saved entry is the one it belongs to.
-            // An application can recreate its window, and the entry has to follow it instead of
-            // asking the user to choose a window again.
-            let rebound = WindowCandidateResolver.reboundCandidate(
-                for: savedWindow,
-                among: snapshot.allCandidates
-            )
-            // Without a title to match, the entry is only re-bound when the application has exactly
-            // one window, and when that window carries the saved title.
-            let onlyCandidate = eligible.count == 1 ? eligible.first : nil
-            let candidate = rebound ?? onlyCandidate
-            guard let candidate,
-                  candidate.bundleIdentifier == savedWindow.bundleIdentifier,
+            // Every real window of the application, used to match the title of the entry.
+            let appWindows = snapshot.allCandidates.filter {
+                $0.bundleIdentifier == savedWindow.bundleIdentifier && WindowReattachmentResolver.isRealWindow($0)
+            }
+            guard let candidate = AutomaticReattachmentResolver.automaticCandidate(
+                title: savedWindow.title,
+                appWindows: appWindows,
+                eligible: eligible
+            ) else { continue }
+            let savedItem = PersistedPinnedWindow(window: savedWindow)
+            guard candidate.bundleIdentifier == savedWindow.bundleIdentifier,
                   WindowReattachmentResolver.canReattach(candidate, to: savedItem, among: snapshot.allCandidates),
                   snapshot.contains(candidate),
                   !WindowPinResultResolver.isPinned(candidate, among: pinnedWindows),
                   let index = pinnedWindows.firstIndex(where: { $0.id == savedWindow.id })
             else { continue }
             pinnedWindows[index].reattach(to: candidate)
-            didReattach = true
+            reboundCount += 1
         }
-        return didReattach
+        if reboundCount > 0 {
+            logger.debug("Bound \(reboundCount) entries to the windows of their applications again")
+        }
+        return reboundCount > 0
     }
 
     func beginReattachment(id: UUID) {
-        guard let savedWindow = pinnedWindows.first(where: { $0.id == id && $0.availability == .needsReattachment }) else { return }
+        guard let savedWindow = pinnedWindows.first(where: { $0.id == id && $0.availability.needsWindowBinding }) else { return }
         Task { @MainActor in
             let snapshot = windowDiscovery.windowSnapshot(forBundleIdentifiers: [savedWindow.bundleIdentifier])
             let candidates = snapshot.allCandidates
@@ -875,7 +892,7 @@ final class AppEnvironment: ObservableObject {
 
     private func updatePersistenceState() {
         isPinnedPersistenceEnabled = dockStore.isPersistenceEnabled
-        pendingReattachmentCount = pinnedWindows.filter { $0.availability == .needsReattachment }.count
+        pendingReattachmentCount = pinnedWindows.filter { $0.availability.needsWindowBinding }.count
     }
 
     private func localized(_ key: DockStrings.Key) -> String {

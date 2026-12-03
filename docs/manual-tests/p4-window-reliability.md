@@ -22,7 +22,7 @@ Run on physical Apple Silicon macOS with a stable signing identity. Do not reset
 ## Lifecycle and permissions
 
 1. Quit an app with pinned windows. Verify its items are marked “App closed” and remain explicitly removable.
-2. Reopen the app. A newly created window must not silently replace the old pinned identity; repin if needed.
+2. Reopen the app. The entry follows the window the app shows again when that window is unambiguous: the window that still carries the title of the entry, the only window of the app that is on screen, or the only real window of the app. Confirm the item becomes actionable again without user input. When the app shows several windows at the same time, the item stays unresolved and offers the window chooser. See `docs/adr/037-automatic-rebinding-after-app-restart.md`.
 3. Change Spaces/activate unrelated apps and confirm still-running pinned windows are revalidated without title-based substitution. Pinned content refreshes when the dock panel is revealed or the menu-bar menu opens, so a change made while the panel is hidden appears on the next reveal or menu opening.
 4. Revoke Input Monitoring or Accessibility, return to Dock Mini and retry. Verify monitoring stops or reports the correct recoverable permission state.
 5. Quit Dock Mini during monitoring/preview. Verify event tap, workspace observers and capture stream are stopped.

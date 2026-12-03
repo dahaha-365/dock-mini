@@ -137,13 +137,14 @@ final class MenuBarStatusItemController: NSObject, NSMenuDelegate {
     }
 
     private func activate(_ window: PinnedWindow) {
-        if window.availability == .needsReattachment {
+        switch window.availability {
+        case .needsReattachment, .ownerTerminated:
             // Close the menu before the modal chooser opens; otherwise the dialog is shown behind the menu.
             menu.cancelTracking()
             DispatchQueue.main.async { [weak self] in
                 self?.environment.beginReattachment(id: window.id)
             }
-        } else {
+        case .available, .windowUnavailable:
             environment.activate(window)
         }
     }

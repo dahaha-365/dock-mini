@@ -284,6 +284,11 @@ final class WindowDiscoveryService: WindowDiscovering {
         return rows.compactMap { makeHitTestCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }
     }
 
+    /// Whether an application of the given bundle identifier runs, also when it shows no window yet.
+    func isApplicationRunning(bundleIdentifier: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
+    }
+
     private func makeCandidate(from row: [String: Any], bundleIdentifiers: inout [Int32: String]) -> WindowCandidate? {
         guard let candidate = makeHitTestCandidate(from: row, bundleIdentifiers: &bundleIdentifiers),
               candidate.processIdentifier != ProcessInfo.processInfo.processIdentifier,

@@ -39,7 +39,11 @@ struct PinnedWindow: Identifiable, Equatable, Sendable {
         guard candidate.bundleIdentifier == bundleIdentifier else { return }
         runtimeWindowID = candidate.windowID
         processIdentifier = candidate.processIdentifier
-        title = candidate.title
+        // CoreGraphics hides the title of a window without screen recording permission, so the last
+        // known title is kept instead of dropping it.
+        if let title = candidate.title, !title.isEmpty {
+            self.title = title
+        }
         bounds = candidate.bounds
         availability = .available
     }

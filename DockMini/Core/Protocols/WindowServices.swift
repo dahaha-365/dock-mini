@@ -15,6 +15,8 @@ protocol WindowDiscovering {
     func restoreWindowPosition(_ candidate: WindowCandidate) async -> Bool
     /// One enumeration of the session's windows, shared by every pinned window in a refresh pass.
     func windowSnapshot(forBundleIdentifiers bundleIdentifiers: [String]) -> WindowRefreshSnapshot
+    /// Whether an application of the given bundle identifier runs, also when it shows no window yet.
+    func isApplicationRunning(bundleIdentifier: String) -> Bool
 }
 
 @MainActor

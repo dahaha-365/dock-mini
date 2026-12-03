@@ -7,7 +7,7 @@ Run on a physical Apple Silicon Mac with the packaged Dock Mini app. Do not rese
 1. On a clean preference domain, launch Dock Mini and verify “Restore saved window entries on launch” is off and no pin metadata is written.
 2. Pin two distinct windows from one app, enable saved entries, and quit Dock Mini normally. Relaunch and verify both entries appear unresolved; neither activates nor previews before reattachment.
 3. Choose a window for each saved entry. Verify the app presents the current windows for that app and requires explicit selection. Select distinct windows and confirm each becomes available and actionable.
-4. Relaunch again with multiple candidate windows. Verify there is no automatic title-based match. Cancel selection and verify the entry remains unresolved.
+4. Relaunch again with multiple candidate windows. Verify there is no automatic match when several windows carry the same title, and that the entry stays unresolved until a window is chosen. Cancel selection and verify the entry remains unresolved.
 5. Try choosing a window already assigned to another saved entry. Verify duplicate assignment is rejected. Close a selected window before confirming selection if feasible; stale candidates must be rejected.
 6. With three open Finder windows, restore an unresolved Finder entry. Verify all three windows appear as separate choices, including when two share the same size or bounds; select each and confirm the chosen window is explicitly revalidated before binding.
 7. Repeat with an app that has one standard window plus helper/inspector windows. Confirm only standard Accessibility windows are offered when that list is available, and that the single eligible window can reattach without an unnecessary chooser.

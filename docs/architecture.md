@@ -68,7 +68,7 @@ At app launch, preflight Input Monitoring and Accessibility with non-prompting c
 
 ## Pinned-window lifecycle
 
-Workspace notifications trigger revalidation of active pinned identities. Process termination marks a pin explicitly closed; active Space/display changes may mark a still-running window unavailable but must not silently delete or replace it. Availability is in-memory state and not part of serialized pin data. Reopening an app does not restore an old CGWindowID; with saved entries enabled, the user explicitly reattaches to a current window, otherwise they may need to repin.
+Workspace notifications trigger revalidation of active pinned identities. Process termination marks a pin explicitly closed; active Space/display changes may mark a still-running window unavailable but must not silently delete or replace it. Availability is in-memory state and not part of serialized pin data. Reopening an app does not restore an old CGWindowID: the entry follows the window the application shows again when that window is unambiguous, and the user chooses a window when several remain. See `docs/adr/037-automatic-rebinding-after-app-restart.md`.
 
 ## Concurrency
 

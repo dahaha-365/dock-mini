@@ -18,7 +18,7 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 8. As a user, clicking a dock item activates that exact window.
 9. As a user, closing a pinned window removes its item.
 10. As a user, I can change dock length, thickness, icon size, spacing, reveal strip and hide delay.
-11. As a user, I can optionally restore a list of saved entries after relaunch and explicitly reattach each entry to a current window.
+11. As a user, I can optionally restore a list of saved entries after relaunch and reattach each entry to a current window, automatically when the window is unambiguous and by choosing one when it is not.
 12. As a user, I can clear locally saved entries and copy a privacy-bounded diagnostics report after confirming.
 13. As a user, I can drag Dock Mini itself, snap it to the nearest left/right/bottom edge, and resize it from its edge.
 14. As a user, I can see app icons, toggle window titles, choose live, pin-time snapshot, or no window preview (pin-time snapshot is the default), and reorder pins by dragging.
@@ -46,7 +46,8 @@ Dock Mini must run as a single process instance. A second launch exits before cr
 - Window pinning checks existing Input Monitoring and Accessibility authorization at launch and starts monitoring only when authorized. It requests Input Monitoring only after an explicit user action in Settings; denied or unavailable access leaves pinning disabled and provides a separate System Settings recovery path.
 - Settings displays current Input Monitoring, Accessibility and Screen Recording authorization status, offers Request for missing permissions and retains an Open Settings route for Input Monitoring even when process preflight succeeds, because list membership is not publicly queryable. The Input Monitoring row distinguishes process preflight from System Settings list presence and displays the running app bundle path. Status and monitoring refresh when Settings regains focus and when the app returns to the foreground.
 - Pinned windows are session-only unless the user explicitly enables saved entries; never serialize runtime window IDs, PIDs, AX references, titles, bounds, or screenshots.
-- A saved entry is unresolved after launch and cannot preview or activate until the user selects a current window from that app; show distinct windows even when bounds match, and never auto-match by title or bundle identifier alone.
+- A saved entry is unresolved after launch and cannot preview or activate until it is bound to a current window from that app; show distinct windows even when bounds match, and never bind it by bundle identifier alone.
+- When the application of an entry is quit and started again, the entry follows the window the application shows again when that window is unambiguous: the window that still carries the title of the entry, the only window of the application that is on screen, or the only real window of the application. When the application shows several windows at the same time, the entry stays unresolved and the user chooses a window for it. The title of an entry is kept in memory only and is never written to the saved entries.
 - Diagnostics are copied only after explicit consent and contain versions and state counts only; do not include window titles, bundle identifiers, screenshots, or captured content.
 - Pin-time preview snapshots remain in memory only and use a 12 MiB least-recently-used cache; an evicted snapshot is captured again when its preview is requested. Snapshots are discarded on removal, mode change, or app quit.
 - New and legacy configurations without an explicit preview mode default to pin-time screenshots; an explicit saved preview mode remains unchanged.

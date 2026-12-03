@@ -609,9 +609,12 @@ final class DockController: ObservableObject {
             onPreviewEntered: { [weak self] window in self?.previewEntered(window) },
             onPreviewExited: { [weak self] in self?.previewExited() },
             onRetryWindow: { [weak self] window in
-                if window.availability == .needsReattachment {
+                switch window.availability {
+                case .needsReattachment, .ownerTerminated:
+                    // The window of the application is gone, so the entry is bound to a current
+                    // window of that application again.
                     self?.onChooseReattachment?(window)
-                } else {
+                case .available, .windowUnavailable:
                     self?.onRetryWindow?(window)
                 }
             },
