@@ -117,7 +117,7 @@ final class WindowActivationService: WindowActivating {
 
     private func bounds(of element: AXUIElement) -> CGRect? {
         var positionReference: CFTypeRef?
-        var sizeReference: CFTypeRef!
+        var sizeReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
             element,
             kAXPositionAttribute as CFString,

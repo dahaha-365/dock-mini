@@ -134,10 +134,10 @@ final class WindowDragMonitor: WindowDragMonitoring {
     private static let eventTapCallback: CGEventTapCallBack = { _, type, event, userInfo in
         guard let userInfo else { return Unmanaged.passUnretained(event) }
         let monitor = Unmanaged<WindowDragMonitor>.fromOpaque(userInfo).takeUnretainedValue()
-        let location = event.location
-        DispatchQueue.main.async { [weak monitor] in
-            monitor?.handle(type: type, location: location)
-        }
+        // The tap's run-loop source is added to the main run loop, so this callback already runs on
+        // the main thread. Dispatching again through the main queue would re-queue every drag event
+        // and, when the main thread is busy, delay servicing past the tap timeout that disables it.
+        monitor.handle(type: type, location: event.location)
         return Unmanaged.passUnretained(event)
     }
 

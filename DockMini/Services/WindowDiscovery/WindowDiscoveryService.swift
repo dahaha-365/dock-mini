@@ -15,7 +15,7 @@ final class WindowDiscoveryService: WindowDiscovering {
             return []
         }
 
-        return makeCandidates(from: rows)
+        return Self.makeCandidates(from: rows)
     }
 
     func frontmostWindowCandidate(processIdentifier: Int32, excludingProcessID: Int32) -> WindowCandidate? {
@@ -26,7 +26,10 @@ final class WindowDiscoveryService: WindowDiscovering {
             [.optionOnScreenOnly, .excludeDesktopElements],
             kCGNullWindowID
         ) as? [[String: Any]] else { return nil }
-        guard makeCandidates(from: rows).contains(where: {
+        // Enumerate once and reuse this snapshot for the contains check and every AX match, instead
+        // of copying the whole on-screen window list again per focused/main window attribute.
+        let onScreenCandidates = Self.makeCandidates(from: rows)
+        guard onScreenCandidates.contains(where: {
             $0.processIdentifier == processIdentifier && $0.processIdentifier != excludingProcessID
         }) else { return nil }
         let app = AXApplicationCache.shared.application(for: processIdentifier)
@@ -39,10 +42,11 @@ final class WindowDiscoveryService: WindowDiscovering {
             let window = unsafeBitCast(windowReference, to: AXUIElement.self)
             guard let bounds = Self.accessibilityBounds(of: window) else { continue }
             let title = Self.accessibilityTitle(of: window)
-            if let candidate = candidates(
-                forAccessibilityBounds: bounds,
+            if let candidate = WindowCandidateResolver.uniqueCandidate(
+                processIdentifier: processIdentifier,
+                bounds: bounds,
                 title: title,
-                processIdentifier: processIdentifier
+                among: onScreenCandidates.filter { $0.processIdentifier == processIdentifier }
             ) {
                 return candidate
             }
@@ -51,18 +55,36 @@ final class WindowDiscoveryService: WindowDiscovering {
     }
 
     func allSessionWindowCandidates() async throws -> [WindowCandidate] {
-        allWindowCandidates()
+        // Enumerating the session and resolving bundle identifiers touches CoreGraphics and
+        // LaunchServices, which can block. Run that work off the main actor so a visible panel's
+        // refresh never stalls the UI; the value-type candidates are returned across actors safely.
+        await Task.detached(priority: .userInitiated) {
+            Self.enumerateAllWindowCandidates()
+        }.value
     }
 
-    /// Every window of the session in one enumeration. A refresh pass matches all pinned windows
-    /// against this list instead of enumerating once per pinned window.
-    func allWindowCandidates() -> [WindowCandidate] {
+    /// Enumerates every session window off the main actor. It depends only on thread-safe
+    /// CoreGraphics and `NSRunningApplication` calls, so it is safe to run on a detached task.
+    private nonisolated static func enumerateAllWindowCandidates() -> [WindowCandidate] {
         guard let rows = CGWindowListCopyWindowInfo(
             [.optionAll, .excludeDesktopElements],
             kCGNullWindowID
         ) as? [[String: Any]] else { return [] }
         var bundleIdentifiers: [Int32: String] = [:]
-        return rows.compactMap { makeCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }
+        let ownProcessIdentifier = ProcessInfo.processInfo.processIdentifier
+        return rows.compactMap { row -> WindowCandidate? in
+            guard let candidate = makeHitTestCandidate(from: row, bundleIdentifiers: &bundleIdentifiers),
+                  candidate.processIdentifier != ownProcessIdentifier,
+                  !candidate.bundleIdentifier.isEmpty
+            else { return nil }
+            return candidate
+        }
+    }
+
+    /// Every window of the session in one enumeration. A refresh pass matches all pinned windows
+    /// against this list instead of enumerating once per pinned window.
+    func allWindowCandidates() -> [WindowCandidate] {
+        Self.enumerateAllWindowCandidates()
     }
 
     /// One snapshot of the session's windows plus the real windows of the requested apps.
@@ -133,7 +155,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         // Front-to-back. The first window whose frame is one of its app's standard windows is the dragged window:
         // overlays (common in Chrome) are skipped, and helper processes that host web content are irrelevant.
         var bundleIdentifiers: [Int32: String] = [:]
-        let hitCandidates = rows.compactMap { makeHitTestCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }.filter {
+        let hitCandidates = rows.compactMap { Self.makeHitTestCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }.filter {
             $0.processIdentifier != excludingProcessID &&
                 !$0.bundleIdentifier.isEmpty &&
                 $0.bounds.contains(point)
@@ -221,7 +243,7 @@ final class WindowDiscoveryService: WindowDiscovering {
             [.optionAll, .excludeDesktopElements],
             kCGNullWindowID
         ) as? [[String: Any]] else { return nil }
-        let current = makeCandidates(from: rows)
+        let current = Self.makeCandidates(from: rows)
         return WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current)
     }
 
@@ -234,7 +256,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         guard AXIsProcessTrusted(),
               let rows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
-        let current = makeCandidates(from: rows)
+        let current = Self.makeCandidates(from: rows)
         guard let currentCandidate = WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current) else {
             return nil
         }
@@ -274,22 +296,16 @@ final class WindowDiscoveryService: WindowDiscovering {
         NSRunningApplication(processIdentifier: pid_t(processIdentifier)) != nil
     }
 
-    private func makeCandidates(from rows: [[String: Any]]) -> [WindowCandidate] {
-        var bundleIdentifiers: [Int32: String] = [:]
-        return rows.compactMap { makeCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }
-    }
-
-    private func makeHitTestCandidates(from rows: [[String: Any]]) -> [WindowCandidate] {
-        var bundleIdentifiers: [Int32: String] = [:]
-        return rows.compactMap { makeHitTestCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }
-    }
-
-    /// Whether an application of the given bundle identifier runs, also when it shows no window yet.
     func isApplicationRunning(bundleIdentifier: String) -> Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
     }
 
-    private func makeCandidate(from row: [String: Any], bundleIdentifiers: inout [Int32: String]) -> WindowCandidate? {
+    private nonisolated static func makeCandidates(from rows: [[String: Any]]) -> [WindowCandidate] {
+        var bundleIdentifiers: [Int32: String] = [:]
+        return rows.compactMap { makeCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }
+    }
+
+    private nonisolated static func makeCandidate(from row: [String: Any], bundleIdentifiers: inout [Int32: String]) -> WindowCandidate? {
         guard let candidate = makeHitTestCandidate(from: row, bundleIdentifiers: &bundleIdentifiers),
               candidate.processIdentifier != ProcessInfo.processInfo.processIdentifier,
               !candidate.bundleIdentifier.isEmpty
@@ -297,7 +313,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         return candidate
     }
 
-    private func makeHitTestCandidate(from row: [String: Any], bundleIdentifiers: inout [Int32: String]) -> WindowCandidate? {
+    private nonisolated static func makeHitTestCandidate(from row: [String: Any], bundleIdentifiers: inout [Int32: String]) -> WindowCandidate? {
         guard
             let number = row[kCGWindowNumber as String] as? NSNumber,
             let pid = row[kCGWindowOwnerPID as String] as? NSNumber,
@@ -374,29 +390,5 @@ final class WindowDiscoveryService: WindowDiscovering {
             title: Self.accessibilityTitle(of: element),
             among: candidates
         )
-    }
-
-    private func candidates(forAccessibilityBounds bounds: CGRect, title: String?, processIdentifier: Int32) -> WindowCandidate? {
-        guard let rows = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else { return nil }
-        let current = makeCandidates(from: rows).filter { $0.processIdentifier == processIdentifier }
-        return WindowCandidateResolver.uniqueCandidate(
-            processIdentifier: processIdentifier,
-            bounds: bounds,
-            title: title,
-            among: current
-        )
-    }
-
-    private func accessibilityElement(from value: CFTypeRef) -> AXUIElement? {
-        guard CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return unsafeBitCast(value, to: AXUIElement.self)
-    }
-
-    private func accessibilityValue(from value: CFTypeRef) -> AXValue? {
-        guard CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        return unsafeBitCast(value, to: AXValue.self)
     }
 }

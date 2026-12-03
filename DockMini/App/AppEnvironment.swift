@@ -530,17 +530,28 @@ final class AppEnvironment: ObservableObject {
         return (changed, titleLookups)
     }
 
-    /// Titles that CoreGraphics hides are read through Accessibility, which costs a round trip per app.
+    /// Titles that CoreGraphics hides are read through Accessibility, which costs a round trip per
+    /// app. The lookups are independent, so they run concurrently instead of awaiting one by one.
     private func refreshHiddenTitles(_ lookups: [(index: Int, candidate: WindowCandidate)]) async -> Bool {
-        var changed = false
-        for lookup in lookups where lookup.index < pinnedWindows.count {
-            guard let title = await windowDiscovery.liveTitle(for: lookup.candidate),
-                  title != pinnedWindows[lookup.index].title
-            else { continue }
-            pinnedWindows[lookup.index].title = title
-            changed = true
+        let validLookups = lookups.filter { $0.index < pinnedWindows.count }
+        guard !validLookups.isEmpty else { return false }
+        return await withTaskGroup(of: (Int, String?)?.self) { group in
+            for lookup in validLookups {
+                group.addTask { [weak self] in
+                    let title = await self?.windowDiscovery.liveTitle(for: lookup.candidate)
+                    return title.map { (lookup.index, $0) }
+                }
+            }
+            var changed = false
+            for await result in group {
+                guard let result else { continue }
+                let (index, title) = result
+                guard index < pinnedWindows.count, title != pinnedWindows[index].title else { continue }
+                pinnedWindows[index].title = title
+                changed = true
+            }
+            return changed
         }
-        return changed
     }
 
     func removePinnedWindow(id: UUID) {
