@@ -19,15 +19,15 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var launchAtLoginFailed = false
 
     let dockController: DockController
-    let permissionManager: PermissionManaging
+    var permissionManager: PermissionManaging
     let launchAtLogin: LaunchAtLoginManaging
     private let toast = ToastPresenter()
     private var settingsWindowController: SettingsWindowController?
-    private let windowDiscovery: WindowDiscoveryService
-    private let windowActivation: WindowActivationService
-    private let dragMonitor: WindowDragMonitor
-    private let windowCapture: WindowCaptureService
-    private let windowObservation: WindowObservationService
+    private let windowDiscovery: WindowDiscovering
+    private let windowActivation: WindowActivating
+    private let dragMonitor: WindowDragMonitoring
+    private let windowCapture: WindowCapturing
+    private let windowObservation: WindowObserving
     private let dockStore: DockStore
     private let globalHotKey = GlobalHotKeyService()
     private let processIdentifier = Int32(ProcessInfo.processInfo.processIdentifier)
@@ -48,21 +48,31 @@ final class AppEnvironment: ObservableObject {
     private var pinnedContentCadenceTask: Task<Void, Never>?
     private static let pinnedContentCadenceInterval: Duration = .seconds(10)
 
-    init() {
+    init(
+        windowDiscovery injectedDiscovery: WindowDiscovering? = nil,
+        windowActivation injectedActivation: WindowActivating? = nil,
+        dragMonitor injectedDragMonitor: WindowDragMonitoring? = nil,
+        windowCapture injectedCapture: WindowCapturing? = nil,
+        windowObservation injectedObservation: WindowObserving? = nil,
+        permissionManager injectedPermissionManager: PermissionManaging? = nil,
+        dockStore injectedDockStore: DockStore? = nil,
+        launchAtLogin injectedLaunchAtLogin: LaunchAtLoginManaging? = nil
+    ) {
         if let data = UserDefaults.standard.data(forKey: "dockMini.configuration"),
            let savedConfiguration = try? JSONDecoder().decode(DockConfiguration.self, from: data) {
             configuration = savedConfiguration.validated()
         }
-        let permissionManager = PermissionManager()
+        let permissionManager = injectedPermissionManager ?? PermissionManager()
         self.permissionManager = permissionManager
-        self.launchAtLogin = LaunchAtLoginService()
+        self.launchAtLogin = injectedLaunchAtLogin ?? LaunchAtLoginService()
         self.dockController = DockController()
-        self.windowDiscovery = WindowDiscoveryService()
-        self.windowActivation = WindowActivationService(windowDiscovery: windowDiscovery)
-        self.dragMonitor = WindowDragMonitor()
-        self.windowCapture = WindowCaptureService()
-        self.windowObservation = WindowObservationService()
-        self.dockStore = DockStore()
+        let windowDiscovery = injectedDiscovery ?? WindowDiscoveryService()
+        self.windowDiscovery = windowDiscovery
+        self.windowActivation = injectedActivation ?? WindowActivationService(windowDiscovery: windowDiscovery)
+        self.dragMonitor = injectedDragMonitor ?? WindowDragMonitor()
+        self.windowCapture = injectedCapture ?? WindowCaptureService()
+        self.windowObservation = injectedObservation ?? WindowObservationService()
+        self.dockStore = injectedDockStore ?? DockStore()
         previousFrontmostProcessIdentifier = NSWorkspace.shared.frontmostApplication.map { Int32($0.processIdentifier) }
         previousApplicationToken = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification,
@@ -88,7 +98,7 @@ final class AppEnvironment: ObservableObject {
         dockController.onOpenAccessibilitySettings = { [weak self] in
             self?.openAccessibilitySettings()
         }
-        permissionManager.onSettingsOpenFailed = { [weak self] pane in
+        self.permissionManager.onSettingsOpenFailed = { [weak self] pane in
             self?.presentSettingsOpenFailure(pane)
         }
         dockController.onPreviewWindow = { [weak self] window, onFrame in
@@ -946,4 +956,15 @@ final class AppEnvironment: ObservableObject {
         guard candidates.indices.contains(index) else { return nil }
         return candidates[index]
     }
+
+#if DEBUG
+    /// Test-only seeding of pinned window state without the drag/drop or hot-key entry points.
+    func testSeedPinnedWindows(_ windows: [PinnedWindow]) {
+        pinnedWindows = windows
+        dockController.updatePinnedWindows(windows)
+    }
+
+    /// Test-only read of the on-demand refresh staleness flag.
+    var testPinnedContentNeedsRefresh: Bool { pinnedContentNeedsRefresh }
+#endif
 }

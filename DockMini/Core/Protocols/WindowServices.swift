@@ -5,8 +5,17 @@ import CoreGraphics
 protocol WindowDiscovering {
     func visibleWindowCandidates() async throws -> [WindowCandidate]
     func allSessionWindowCandidates() async throws -> [WindowCandidate]
+    /// Every session window from one synchronous enumeration. Used by the global-shortcut pin path
+    /// and the refresh snapshot, which share the result instead of enumerating again.
+    func allWindowCandidates() -> [WindowCandidate]
+    /// The real, distinct windows of one application that can be offered for reattachment.
+    func reattachableWindowCandidates(bundleIdentifier: String) -> [WindowCandidate]
+    /// The window the application currently has in front (its focused or main window).
+    func frontmostWindowCandidate(processIdentifier: Int32, excludingProcessID: Int32) -> WindowCandidate?
     func candidate(at point: CGPoint, excludingProcessID: Int32) -> WindowCandidate?
     func isCurrent(_ candidate: WindowCandidate) -> Bool
+    /// Whether a process with this identifier currently runs.
+    func isProcessRunning(_ processIdentifier: Int32) -> Bool
     /// The live window with the same runtime identity (window ID, process, app), carrying its current title and bounds.
     func currentCandidate(matching candidate: WindowCandidate) -> WindowCandidate?
     /// Title from Accessibility for the window at the candidate's frame, used when CoreGraphics hides titles.
