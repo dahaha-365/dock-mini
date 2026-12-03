@@ -48,6 +48,9 @@ final class WindowObservationService: WindowObserving {
     }
 
     deinit {
-        // Explicit stop() is required by the owner before releasing this service.
+        // Backstop in case the owner released the service without stop(). Notification-center
+        // removal is thread-safe, so this is safe from the non-isolated deinit.
+        let center = NSWorkspace.shared.notificationCenter
+        workspaceTokens.forEach(center.removeObserver)
     }
 }

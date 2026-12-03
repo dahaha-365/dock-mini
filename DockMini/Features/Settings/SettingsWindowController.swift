@@ -75,7 +75,12 @@ final class SettingsWindowController: NSWindowController {
         systemSettingsProcessIdentifier = nil
         externalApplicationRestoreTask?.cancel()
         externalApplicationRestoreTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
+            // Bound the polling: if the user never returns to Dock Mini (for example they quit System
+            // Settings from the menu bar), the window-list checks must not run for the window's life.
+            let maxIterations = 150 // 150 × 400 ms = 60 s, well beyond a normal settings round trip.
+            var iterations = 0
+            while !Task.isCancelled, iterations < maxIterations {
+                iterations += 1
                 do {
                     try await Task.sleep(for: .milliseconds(400))
                 } catch {

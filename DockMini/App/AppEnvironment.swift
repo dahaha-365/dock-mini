@@ -796,6 +796,8 @@ final class AppEnvironment: ObservableObject {
     func shutdown() {
         permissionStatusRefreshTask?.cancel()
         permissionStatusRefreshTask = nil
+        permissionPromptHintTask?.cancel()
+        permissionPromptHintTask = nil
         stopPinnedContentCadence()
         pinningWasRequested = false
         dragMonitor.stop()

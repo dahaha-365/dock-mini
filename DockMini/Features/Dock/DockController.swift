@@ -509,6 +509,9 @@ final class DockController: ObservableObject {
         panelMoveTask?.cancel()
         panelMoveTask = nil
         stopPreview()
+        // stopPreview() schedules a reclaim task; cancel it after so no idle task outlives close().
+        previewPanelReclaimTask?.cancel()
+        previewPanelReclaimTask = nil
         snapshotGeneration &+= 1
         pinnedSnapshots.removeAll()
         pinnedSnapshotMessages.removeAll()
