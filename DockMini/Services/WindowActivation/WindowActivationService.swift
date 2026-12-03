@@ -5,9 +5,11 @@ import CoreGraphics
 @MainActor
 final class WindowActivationService: WindowActivating {
     private let windowDiscovery: WindowDiscovering
+    private let axApplicationCache: AXApplicationCache
 
-    init(windowDiscovery: WindowDiscovering) {
+    init(windowDiscovery: WindowDiscovering, axApplicationCache: AXApplicationCache = .shared) {
         self.windowDiscovery = windowDiscovery
+        self.axApplicationCache = axApplicationCache
     }
 
     func activate(_ window: PinnedWindow) async throws {
@@ -68,7 +70,7 @@ final class WindowActivationService: WindowActivating {
         of target: WindowCandidate,
         among candidates: [WindowCandidate]
     ) -> AXUIElement? {
-        let applicationElement = AXApplicationCache.shared.application(for: target.processIdentifier)
+        let applicationElement = axApplicationCache.application(for: target.processIdentifier)
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
             applicationElement,

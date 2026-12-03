@@ -30,6 +30,7 @@ final class AppEnvironment: ObservableObject {
     private let windowObservation: WindowObserving
     private let dockStore: DockStore
     private let configurationStore: ConfigurationStore
+    private let axApplicationCache: AXApplicationCache
     private let globalHotKey = GlobalHotKeyService()
     private let processIdentifier = Int32(ProcessInfo.processInfo.processIdentifier)
     private var pinningWasRequested = false
@@ -57,15 +58,19 @@ final class AppEnvironment: ObservableObject {
         windowObservation injectedObservation: WindowObserving? = nil,
         permissionManager injectedPermissionManager: PermissionManaging? = nil,
         dockStore injectedDockStore: DockStore? = nil,
-        launchAtLogin injectedLaunchAtLogin: LaunchAtLoginManaging? = nil
+        launchAtLogin injectedLaunchAtLogin: LaunchAtLoginManaging? = nil,
+        axApplicationCache: AXApplicationCache = .shared
     ) {
         let permissionManager = injectedPermissionManager ?? PermissionManager()
         self.permissionManager = permissionManager
         self.launchAtLogin = injectedLaunchAtLogin ?? LaunchAtLoginService()
         self.dockController = DockController()
-        let windowDiscovery = injectedDiscovery ?? WindowDiscoveryService()
+        self.axApplicationCache = axApplicationCache
+        let windowDiscovery = injectedDiscovery
+            ?? WindowDiscoveryService(axApplicationCache: axApplicationCache)
         self.windowDiscovery = windowDiscovery
-        self.windowActivation = injectedActivation ?? WindowActivationService(windowDiscovery: windowDiscovery)
+        self.windowActivation = injectedActivation
+            ?? WindowActivationService(windowDiscovery: windowDiscovery, axApplicationCache: axApplicationCache)
         self.dragMonitor = injectedDragMonitor ?? WindowDragMonitor()
         self.windowCapture = injectedCapture ?? WindowCaptureService()
         self.windowObservation = injectedObservation ?? WindowObservationService()
@@ -583,25 +588,23 @@ final class AppEnvironment: ObservableObject {
 
     /// Pins the window of the app that was in front. Every successful pin reports a success toast.
     func addFrontmostWindow() {
-        Task { @MainActor in
-            guard permissionManager.accessibilityAuthorized() else {
-                toast.show(localized(.activeWindowAccessibilityRequired), level: .error)
-                return
-            }
-            guard let targetProcessIdentifier = previousFrontmostProcessIdentifier,
-                  let candidate = windowDiscovery.frontmostWindowCandidate(
-                    processIdentifier: targetProcessIdentifier,
-                    excludingProcessID: processIdentifier
-                  ) else {
-                toast.show(localized(.noActiveAppWindow), level: .warning)
-                return
-            }
-            let result = pin(candidate)
-            if result == .alreadyPinned {
-                toast.show(localized(.alreadyPinned), level: .warning)
-            } else if result == .stale {
-                toast.show(localized(.activeWindowChanged), level: .warning)
-            }
+        guard permissionManager.accessibilityAuthorized() else {
+            toast.show(localized(.activeWindowAccessibilityRequired), level: .error)
+            return
+        }
+        guard let targetProcessIdentifier = previousFrontmostProcessIdentifier,
+              let candidate = windowDiscovery.frontmostWindowCandidate(
+                processIdentifier: targetProcessIdentifier,
+                excludingProcessID: processIdentifier
+              ) else {
+            toast.show(localized(.noActiveAppWindow), level: .warning)
+            return
+        }
+        let result = pin(candidate)
+        if result == .alreadyPinned {
+            toast.show(localized(.alreadyPinned), level: .warning)
+        } else if result == .stale {
+            toast.show(localized(.activeWindowChanged), level: .warning)
         }
     }
 
@@ -636,16 +639,14 @@ final class AppEnvironment: ObservableObject {
     /// Several candidate windows stay unresolved so the user chooses; titles are never used for
     /// matching when they are ambiguous.
     func autoReattachSavedWindows() {
-        Task { @MainActor in
-            let waiting = pinnedWindows.filter { $0.availability.needsWindowBinding }
-            guard !waiting.isEmpty else { return }
-            let bundleIdentifiers = Set(waiting.map(\.bundleIdentifier)).filter { !$0.isEmpty }
-            let snapshot = windowDiscovery.windowSnapshot(forBundleIdentifiers: Array(bundleIdentifiers))
-            guard reattachSavedWindowsAutomatically(using: snapshot) else { return }
-            syncPinnedPersistence()
-            updatePersistenceState()
-            dockController.updatePinnedWindows(pinnedWindows)
-        }
+        let waiting = pinnedWindows.filter { $0.availability.needsWindowBinding }
+        guard !waiting.isEmpty else { return }
+        let bundleIdentifiers = Set(waiting.map(\.bundleIdentifier)).filter { !$0.isEmpty }
+        let snapshot = windowDiscovery.windowSnapshot(forBundleIdentifiers: Array(bundleIdentifiers))
+        guard reattachSavedWindowsAutomatically(using: snapshot) else { return }
+        syncPinnedPersistence()
+        updatePersistenceState()
+        dockController.updatePinnedWindows(pinnedWindows)
     }
 
     /// Rebinds saved entries whose application shows an unambiguous window again.
@@ -686,40 +687,38 @@ final class AppEnvironment: ObservableObject {
 
     func beginReattachment(id: UUID) {
         guard let savedWindow = pinnedWindows.first(where: { $0.id == id && $0.availability.needsWindowBinding }) else { return }
-        Task { @MainActor in
-            let snapshot = windowDiscovery.windowSnapshot(forBundleIdentifiers: [savedWindow.bundleIdentifier])
-            let candidates = snapshot.allCandidates
-            let allEligible = snapshot.reattachableCandidates(for: savedWindow.bundleIdentifier)
-            let eligible = allEligible.filter { !WindowPinResultResolver.isPinned($0, among: pinnedWindows) }
-            guard !allEligible.isEmpty else {
-                toast.show(localized(.noCurrentWindows), level: .warning)
-                return
-            }
-            guard !eligible.isEmpty else {
-                toast.show(localized(.alreadyPinnedOrUnavailable), level: .warning)
-                return
-            }
-            let savedItem = PersistedPinnedWindow(window: savedWindow)
-            let appIcon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: savedWindow.bundleIdentifier)
-                .map { NSWorkspace.shared.icon(forFile: $0.path) }
-            guard let selectedCandidate = Self.chooseWindowCandidate(
-                eligible,
-                language: configuration.language,
-                icon: appIcon
-            ) else { return }
-            guard WindowReattachmentResolver.canReattach(selectedCandidate, to: savedItem, among: candidates),
-                  snapshot.contains(selectedCandidate),
-                  !WindowPinResultResolver.isPinned(selectedCandidate, among: pinnedWindows),
-                  let index = pinnedWindows.firstIndex(where: { $0.id == id })
-            else {
-                toast.show(localized(.alreadyPinnedOrUnavailable), level: .warning)
-                return
-            }
-            pinnedWindows[index].reattach(to: selectedCandidate)
-            syncPinnedPersistence()
-            updatePersistenceState()
-            dockController.updatePinnedWindows(pinnedWindows)
+        let snapshot = windowDiscovery.windowSnapshot(forBundleIdentifiers: [savedWindow.bundleIdentifier])
+        let candidates = snapshot.allCandidates
+        let allEligible = snapshot.reattachableCandidates(for: savedWindow.bundleIdentifier)
+        let eligible = allEligible.filter { !WindowPinResultResolver.isPinned($0, among: pinnedWindows) }
+        guard !allEligible.isEmpty else {
+            toast.show(localized(.noCurrentWindows), level: .warning)
+            return
         }
+        guard !eligible.isEmpty else {
+            toast.show(localized(.alreadyPinnedOrUnavailable), level: .warning)
+            return
+        }
+        let savedItem = PersistedPinnedWindow(window: savedWindow)
+        let appIcon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: savedWindow.bundleIdentifier)
+            .map { NSWorkspace.shared.icon(forFile: $0.path) }
+        guard let selectedCandidate = Self.chooseWindowCandidate(
+            eligible,
+            language: configuration.language,
+            icon: appIcon
+        ) else { return }
+        guard WindowReattachmentResolver.canReattach(selectedCandidate, to: savedItem, among: candidates),
+              snapshot.contains(selectedCandidate),
+              !WindowPinResultResolver.isPinned(selectedCandidate, among: pinnedWindows),
+              let index = pinnedWindows.firstIndex(where: { $0.id == id })
+        else {
+            toast.show(localized(.alreadyPinnedOrUnavailable), level: .warning)
+            return
+        }
+        pinnedWindows[index].reattach(to: selectedCandidate)
+        syncPinnedPersistence()
+        updatePersistenceState()
+        dockController.updatePinnedWindows(pinnedWindows)
     }
 
     func copyDiagnosticsWithConsent() {
@@ -886,7 +885,7 @@ final class AppEnvironment: ObservableObject {
         case let .processTerminated(processIdentifier, _):
             // The window identity dies with the process (an app update or quit), so the item becomes a saved entry
             // for its app again. It can be re-bound when the app runs again, or the user can choose a window.
-            AXApplicationCache.shared.remove(processIdentifier: processIdentifier)
+            axApplicationCache.remove(processIdentifier: processIdentifier)
             // Decide before the runtime identity is cleared: afterwards the process identifiers are
             // nil and the comparison could never match, leaving the capture session running.
             if TerminatedPreviewPolicy.shouldStopPreview(

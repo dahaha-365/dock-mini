@@ -6,6 +6,11 @@ import os
 @MainActor
 final class WindowDiscoveryService: WindowDiscovering {
     private let logger = Logger(subsystem: "com.dockmini.app", category: "window-discovery")
+    private let axApplicationCache: AXApplicationCache
+
+    init(axApplicationCache: AXApplicationCache = .shared) {
+        self.axApplicationCache = axApplicationCache
+    }
 
     func visibleWindowCandidates() async throws -> [WindowCandidate] {
         guard let rows = CGWindowListCopyWindowInfo(
@@ -32,7 +37,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         guard onScreenCandidates.contains(where: {
             $0.processIdentifier == processIdentifier && $0.processIdentifier != excludingProcessID
         }) else { return nil }
-        let app = AXApplicationCache.shared.application(for: processIdentifier)
+        let app = axApplicationCache.application(for: processIdentifier)
         for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
             var windowReference: CFTypeRef?
             guard AXUIElementCopyAttributeValue(app, attribute as CFString, &windowReference) == .success,
@@ -191,7 +196,7 @@ final class WindowDiscoveryService: WindowDiscovering {
     private func standardWindowFrames(processIdentifier: Int32) -> [CGRect] {
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
-            AXApplicationCache.shared.application(for: processIdentifier),
+            axApplicationCache.application(for: processIdentifier),
             kAXWindowsAttribute as CFString,
             &windowsReference
         ) == .success, let windows = windowsReference as? [AXUIElement] else { return [] }
@@ -210,23 +215,26 @@ final class WindowDiscoveryService: WindowDiscovering {
 
     func liveTitle(for candidate: WindowCandidate) async -> String? {
         guard AXIsProcessTrusted() else { return nil }
+        let cache = axApplicationCache
         // The Accessibility round trip costs tens of milliseconds per app, so it runs off the main actor.
         return await Task.detached(priority: .userInitiated) {
             Self.accessibilityTitle(
                 processIdentifier: candidate.processIdentifier,
-                bounds: candidate.bounds
+                bounds: candidate.bounds,
+                using: cache
             )
         }.value
     }
 
     private nonisolated static func accessibilityTitle(
         processIdentifier: Int32,
-        bounds: CGRect
+        bounds: CGRect,
+        using cache: AXApplicationCache
     ) -> String? {
         guard AXIsProcessTrusted() else { return nil }
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
-            AXApplicationCache.shared.application(for: processIdentifier),
+            cache.application(for: processIdentifier),
             kAXWindowsAttribute as CFString,
             &windowsReference
         ) == .success, let windows = windowsReference as? [AXUIElement] else { return nil }
@@ -260,7 +268,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         guard let currentCandidate = WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current) else {
             return nil
         }
-        let app = AXApplicationCache.shared.application(for: candidate.processIdentifier)
+        let app = axApplicationCache.application(for: candidate.processIdentifier)
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windowsReference) == .success,
               let windows = windowsReference as? [AXUIElement]
