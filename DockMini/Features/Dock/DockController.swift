@@ -57,6 +57,9 @@ final class DockController: ObservableObject {
     private var moveStartFrame: CGRect?
     private var activeResizeHandle: DockResizeHandle?
     private var resizeStartConfiguration: DockConfiguration?
+    /// True between the first and last resize event of one gesture, so the configuration is not
+    /// re-encoded and persisted on every mouse-dragged frame.
+    private var isResizing = false
     private var resizeStartFrame: CGRect?
     private var snapshotCaptureIDs: Set<UUID> = []
     private var snapshotGeneration: UInt64 = 0
@@ -107,7 +110,6 @@ final class DockController: ObservableObject {
         }
         updatePanelContent()
         registerScreenObservers()
-        updatePanelContent()
         _ = revealState.handle(.start(autoHide: configuration.autoHide))
         positionPanel()
         panel?.orderFrontRegardless()
@@ -314,10 +316,12 @@ final class DockController: ObservableObject {
 
     private func resizePanel(handle: DockResizeHandle, by translation: CGSize) {
         if handle == .none {
+            let didResize = isResizing
             lastResizeTranslation = .zero
             activeResizeHandle = nil
             resizeStartConfiguration = nil
             resizeStartFrame = nil
+            isResizing = false
             if let panel, panel.frame.contains(NSEvent.mouseLocation) {
                 _ = revealState.handle(.pointerEntered)
             } else {
@@ -327,8 +331,13 @@ final class DockController: ObservableObject {
                 )))
             }
             updatePanelContent()
+            // Persist once when the gesture ends instead of writing UserDefaults on every frame.
+            if didResize {
+                onConfigurationChange?(configuration)
+            }
             return
         }
+        isResizing = true
         if activeResizeHandle != handle || resizeStartConfiguration == nil {
             cancelHideTask()
             apply(revealState.handle(.pointerEntered))
@@ -397,7 +406,8 @@ final class DockController: ObservableObject {
             )
         }
         configuration = configuration.validated()
-        onConfigurationChange?(configuration)
+        // No persistence here: a resize emits this on every dragged frame. The final geometry is
+        // persisted once when the gesture ends (handle == .none).
         positionPanel()
     }
 

@@ -656,10 +656,12 @@ private struct DockPanelContent: View {
     }
 
     private func appIcon(for window: PinnedWindow) -> Image {
-        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: window.bundleIdentifier) else {
-            return Image(systemName: window.availability == .available ? "app" : "exclamationmark.triangle")
+        // Reuse the bounded icon cache: resolving the URL and decoding the icon on every render
+        // re-decodes the bitmap each time, which is expensive while resizing or refreshing the list.
+        if let icon = AppIconCache.icon(forBundleIdentifier: window.bundleIdentifier) {
+            return Image(nsImage: icon)
         }
-        return Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
+        return Image(systemName: window.availability == .available ? "app" : "exclamationmark.triangle")
     }
 
     private var itemSize: CGSize {

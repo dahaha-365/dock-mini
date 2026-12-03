@@ -100,6 +100,37 @@ final class WindowDragMonitor: WindowDragMonitoring {
         dragSession.reset()
     }
 
+    /// Recovers a tap that macOS disabled because of a timeout or forced user-input suspension.
+    ///
+    /// The allocated `CFMachPort` is re-enabled in place when Input Monitoring is still granted, so
+    /// drag-to-pin keeps working without an app restart. If the permission was revoked while the app
+    /// ran, re-enabling cannot succeed and the permission state is surfaced instead.
+    private func handleDisabledTap() {
+        guard let eventTap else {
+            onStatusChange?(.eventTapUnavailable)
+            return
+        }
+        switch EventTapRecoveryPolicy.decision(inputMonitoringAuthorized: CGPreflightListenEventAccess()) {
+        case .reenable:
+            CGEvent.tapEnable(tap: eventTap, enable: true)
+            logger.notice("Session event tap was disabled by macOS and has been re-enabled")
+            onStatusChange?(.listening)
+        case .permissionRevoked:
+            onStatusChange?(.inputMonitoringRequired)
+        }
+    }
+
+    deinit {
+        // The tap's userInfo holds an unretained pointer to this instance, so the run-loop source
+        // must never outlive it. An explicit stop() is still the owner's contract; this is a backstop.
+        if let eventTap {
+            CGEvent.tapEnable(tap: eventTap, enable: false)
+        }
+        if let runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        }
+    }
+
     private static let eventTapCallback: CGEventTapCallBack = { _, type, event, userInfo in
         guard let userInfo else { return Unmanaged.passUnretained(event) }
         let monitor = Unmanaged<WindowDragMonitor>.fromOpaque(userInfo).takeUnretainedValue()
@@ -114,7 +145,7 @@ final class WindowDragMonitor: WindowDragMonitoring {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             dragSession.reset()
             onDragEnded?()
-            onStatusChange?(CGPreflightListenEventAccess() ? .eventTapDisabled : .inputMonitoringRequired)
+            handleDisabledTap()
             return
         }
 

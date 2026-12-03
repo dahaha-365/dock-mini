@@ -867,13 +867,19 @@ final class AppEnvironment: ObservableObject {
             // The window identity dies with the process (an app update or quit), so the item becomes a saved entry
             // for its app again. It can be re-bound when the app runs again, or the user can choose a window.
             AXApplicationCache.shared.remove(processIdentifier: processIdentifier)
+            // Decide before the runtime identity is cleared: afterwards the process identifiers are
+            // nil and the comparison could never match, leaving the capture session running.
+            if TerminatedPreviewPolicy.shouldStopPreview(
+                terminatedProcessIdentifier: processIdentifier,
+                entries: pinnedWindows,
+                activePreviewID: dockController.activePreviewWindowID
+            ) {
+                dockController.stopActivePreview()
+            }
             for index in pinnedWindows.indices where pinnedWindows[index].processIdentifier == processIdentifier {
                 pinnedWindows[index].processIdentifier = nil
                 pinnedWindows[index].runtimeWindowID = nil
                 pinnedWindows[index].availability = .needsReattachment
-            }
-            if pinnedWindows.contains(where: { $0.processIdentifier == processIdentifier && $0.id == dockController.activePreviewWindowID }) {
-                dockController.stopActivePreview()
             }
             dockController.updatePinnedWindows(pinnedWindows)
             updatePersistenceState()
