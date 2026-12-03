@@ -20,7 +20,7 @@ final class WindowDiscoveryService: WindowDiscovering {
             return []
         }
 
-        return Self.makeCandidates(from: rows)
+        return WindowListMapper.candidates(from: rows)
     }
 
     func frontmostWindowCandidate(processIdentifier: Int32, excludingProcessID: Int32) -> WindowCandidate? {
@@ -33,7 +33,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         ) as? [[String: Any]] else { return nil }
         // Enumerate once and reuse this snapshot for the contains check and every AX match, instead
         // of copying the whole on-screen window list again per focused/main window attribute.
-        let onScreenCandidates = Self.makeCandidates(from: rows)
+        let onScreenCandidates = WindowListMapper.candidates(from: rows)
         guard onScreenCandidates.contains(where: {
             $0.processIdentifier == processIdentifier && $0.processIdentifier != excludingProcessID
         }) else { return nil }
@@ -78,7 +78,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         var bundleIdentifiers: [Int32: String] = [:]
         let ownProcessIdentifier = ProcessInfo.processInfo.processIdentifier
         return rows.compactMap { row -> WindowCandidate? in
-            guard let candidate = makeHitTestCandidate(from: row, bundleIdentifiers: &bundleIdentifiers),
+            guard let candidate = WindowListMapper.hitTestCandidate(from: row, bundleIdentifiers: &bundleIdentifiers),
                   candidate.processIdentifier != ownProcessIdentifier,
                   !candidate.bundleIdentifier.isEmpty
             else { return nil }
@@ -160,7 +160,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         // Front-to-back. The first window whose frame is one of its app's standard windows is the dragged window:
         // overlays (common in Chrome) are skipped, and helper processes that host web content are irrelevant.
         var bundleIdentifiers: [Int32: String] = [:]
-        let hitCandidates = rows.compactMap { Self.makeHitTestCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }.filter {
+        let hitCandidates = rows.compactMap { WindowListMapper.hitTestCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }.filter {
             $0.processIdentifier != excludingProcessID &&
                 !$0.bundleIdentifier.isEmpty &&
                 $0.bounds.contains(point)
@@ -251,7 +251,7 @@ final class WindowDiscoveryService: WindowDiscovering {
             [.optionAll, .excludeDesktopElements],
             kCGNullWindowID
         ) as? [[String: Any]] else { return nil }
-        let current = Self.makeCandidates(from: rows)
+        let current = WindowListMapper.candidates(from: rows)
         return WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current)
     }
 
@@ -264,7 +264,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         guard AXIsProcessTrusted(),
               let rows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
-        let current = Self.makeCandidates(from: rows)
+        let current = WindowListMapper.candidates(from: rows)
         guard let currentCandidate = WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current) else {
             return nil
         }
@@ -306,56 +306,6 @@ final class WindowDiscoveryService: WindowDiscovering {
 
     func isApplicationRunning(bundleIdentifier: String) -> Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
-    }
-
-    private nonisolated static func makeCandidates(from rows: [[String: Any]]) -> [WindowCandidate] {
-        var bundleIdentifiers: [Int32: String] = [:]
-        return rows.compactMap { makeCandidate(from: $0, bundleIdentifiers: &bundleIdentifiers) }
-    }
-
-    private nonisolated static func makeCandidate(from row: [String: Any], bundleIdentifiers: inout [Int32: String]) -> WindowCandidate? {
-        guard let candidate = makeHitTestCandidate(from: row, bundleIdentifiers: &bundleIdentifiers),
-              candidate.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              !candidate.bundleIdentifier.isEmpty
-        else { return nil }
-        return candidate
-    }
-
-    private nonisolated static func makeHitTestCandidate(from row: [String: Any], bundleIdentifiers: inout [Int32: String]) -> WindowCandidate? {
-        guard
-            let number = row[kCGWindowNumber as String] as? NSNumber,
-            let pid = row[kCGWindowOwnerPID as String] as? NSNumber,
-            let owner = row[kCGWindowOwnerName as String] as? String,
-            let layer = row[kCGWindowLayer as String] as? NSNumber,
-            layer.intValue == 0,
-            let alpha = row[kCGWindowAlpha as String] as? NSNumber,
-            alpha.doubleValue > 0,
-            let boundsDictionary = row[kCGWindowBounds as String] as? NSDictionary
-        else { return nil }
-        let processID = pid.int32Value
-        guard processID > 0 else { return nil }
-        // One running-application lookup per process instead of one per window.
-        let bundleID: String
-        if let cached = bundleIdentifiers[processID] {
-            bundleID = cached
-        } else {
-            bundleID = NSRunningApplication(processIdentifier: pid_t(processID))?.bundleIdentifier ?? ""
-            bundleIdentifiers[processID] = bundleID
-        }
-        var bounds = CGRect.zero
-        guard CGRectMakeWithDictionaryRepresentation(boundsDictionary as CFDictionary, &bounds),
-              bounds.width > 1,
-              bounds.height > 1
-        else { return nil }
-        return WindowCandidate(
-            windowID: number.uint32Value,
-            processIdentifier: processID,
-            bundleIdentifier: bundleID,
-            title: row[kCGWindowName as String] as? String,
-            ownerName: owner,
-            bounds: bounds,
-            isOnScreen: (row[kCGWindowIsOnscreen as String] as? Bool) ?? false
-        )
     }
 
     private nonisolated static func accessibilityBounds(of element: AXUIElement) -> CGRect? {
