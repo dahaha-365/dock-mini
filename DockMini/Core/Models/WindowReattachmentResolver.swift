@@ -45,14 +45,25 @@ enum WindowReattachmentResolver {
                 WindowCandidateResolver.boundsMatch($0.bounds, frame)
             }
             let onScreenMatches = boundsMatches.filter(\.isOnScreen)
-            let preferredCandidates = !onScreenMatches.isEmpty
-                ? onScreenMatches
-                : (!boundsMatches.isEmpty ? boundsMatches : availableCandidates)
-            guard let match = preferredCandidates.min(by: {
+            if !boundsMatches.isEmpty {
+                let preferredCandidates = !onScreenMatches.isEmpty ? onScreenMatches : boundsMatches
+                if let match = preferredCandidates.min(by: {
+                    frameDistance($0.bounds, from: frame) < frameDistance($1.bounds, from: frame)
+                }) {
+                    result.append(match)
+                    availableCandidates.removeAll { $0.matchesRuntimeIdentity(of: match) }
+                }
+                continue
+            }
+            // No candidate is within the strict bounds tolerance. Accessibility and CoreGraphics can
+            // report genuinely different geometry for the same window, so fall back to the nearest
+            // remaining window — but only while it is geometrically close. An arbitrary window far from
+            // this frame belongs to a later frame and must not be stolen by a greedy assignment.
+            guard let nearest = availableCandidates.min(by: {
                 frameDistance($0.bounds, from: frame) < frameDistance($1.bounds, from: frame)
-            }) else { continue }
-            result.append(match)
-            availableCandidates.removeAll { $0.matchesRuntimeIdentity(of: match) }
+            }), isReasonableProxy(nearest.bounds, for: frame) else { continue }
+            result.append(nearest)
+            availableCandidates.removeAll { $0.matchesRuntimeIdentity(of: nearest) }
         }
         return foregroundFirst(result)
     }
@@ -77,6 +88,17 @@ enum WindowReattachmentResolver {
             + abs(candidate.minY - accessibilityFrame.minY)
             + abs(candidate.width - accessibilityFrame.width)
             + abs(candidate.height - accessibilityFrame.height)
+    }
+
+    /// Whether a candidate whose frame is outside the strict `boundsMatch` tolerance is still a
+    /// plausible proxy for an Accessibility frame, rather than a window belonging to another frame.
+    ///
+    /// Accessibility and CoreGeometry can disagree on the same window's geometry by a modest margin,
+    /// so the combined origin/size drift is allowed up to a fraction of the Accessibility frame's
+    /// perimeter. A candidate far outside that margin is left in the pool for a later frame.
+    private static func isReasonableProxy(_ candidate: CGRect, for accessibilityFrame: CGRect) -> Bool {
+        let perimeter = max(accessibilityFrame.width + accessibilityFrame.height, 1)
+        return frameDistance(candidate, from: accessibilityFrame) <= perimeter * 0.25
     }
 
     static func canReattach(

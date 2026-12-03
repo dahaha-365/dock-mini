@@ -6,7 +6,6 @@ enum WindowCaptureResolution {
     static let maximumSize = CGSize(width: 640, height: 480)
 
     static func size(for frame: CGRect, maximumSize: CGSize = maximumSize) -> CGSize {
-        let ratio = max(frame.width / max(frame.height, 1), 0.05)
         let maxWidth = max(1, maximumSize.width)
         let maxHeight = max(1, maximumSize.height)
 

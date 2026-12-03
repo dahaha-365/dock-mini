@@ -100,6 +100,30 @@ final class WindowReattachmentResolverTests: XCTestCase {
         XCTAssertEqual(choices.map(\.windowID), [31, 32])
     }
 
+    func testUnmatchedAXFrameDoesNotStealAWindowMatchingALaterFrame() {
+        // The first Accessibility frame matches no candidate. The old greedy fallback assigned the
+        // nearest remaining window to it, leaving the second frame — which genuinely matches — with
+        // nothing. The unmatched frame must be skipped and the real match preserved.
+        let unmatchedFrame = CGRect(x: 5000, y: 5000, width: 300, height: 300)
+        let realFrame = CGRect(x: 20, y: 30, width: 800, height: 600)
+        let realWindow = WindowCandidate(
+            windowID: 41,
+            processIdentifier: 42,
+            bundleIdentifier: saved.bundleIdentifier,
+            title: "Real",
+            ownerName: "App",
+            bounds: realFrame,
+            isOnScreen: true
+        )
+
+        let choices = WindowReattachmentResolver.standardWindowCandidates(
+            matching: [unmatchedFrame, realFrame],
+            among: [realWindow]
+        )
+
+        XCTAssertEqual(choices.map(\.windowID), [41])
+    }
+
     func testOtherAppsAreIgnored() {
         var other = window(3, width: 800, height: 600, onScreen: true)
         other = WindowCandidate(
