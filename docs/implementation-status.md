@@ -41,6 +41,7 @@ This file is the source of truth for what is actually implemented.
 | Space/full-screen compatibility | Not verified | P4 marks absent still-running windows recoverably unavailable; actual panel and pin behavior needs physical macOS test matrix |
 | Nuxt landing site | Implemented; visual review pending | Responsive product introduction localized in eight languages; brand mark and favicon use the real app icon; presents Dock Mini as a closed-source app with no build-from-source instructions; includes clearly labeled video and screenshot placeholders for future genuine media; static generation configured for GitHub Pages |
 | CI | Scaffolded | macOS build/test and Pages deployment |
+| Service composition and unit testability | Implemented | OS-facing services are held by their protocols and injected through the `AppEnvironment` initializer with production defaults, so the orchestration is exercised with in-memory stubs without any TCC grant. Dock configuration lives in a `ConfigurationStore`, the Accessibility element cache is injected rather than reached through a global singleton, permission polling moves to a `PermissionCoordinator`, the on-demand refresh throttle/cadence moves to a `PinnedContentRefreshCoordinator`, and permission-free window-row mapping moves to `WindowListMapper`. The suite covers orchestration, coordinator and mapper paths (194 tests). See `docs/adr/038-injectable-orchestration-and-coordinators.md` |
 
 Do not change a row to Complete without implementation, tests and documented manual verification.
 
