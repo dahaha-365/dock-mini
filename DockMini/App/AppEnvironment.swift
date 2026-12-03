@@ -29,6 +29,7 @@ final class AppEnvironment: ObservableObject {
     private let windowCapture: WindowCapturing
     private let windowObservation: WindowObserving
     private let dockStore: DockStore
+    private let configurationStore: ConfigurationStore
     private let globalHotKey = GlobalHotKeyService()
     private let processIdentifier = Int32(ProcessInfo.processInfo.processIdentifier)
     private var pinningWasRequested = false
@@ -58,10 +59,6 @@ final class AppEnvironment: ObservableObject {
         dockStore injectedDockStore: DockStore? = nil,
         launchAtLogin injectedLaunchAtLogin: LaunchAtLoginManaging? = nil
     ) {
-        if let data = UserDefaults.standard.data(forKey: "dockMini.configuration"),
-           let savedConfiguration = try? JSONDecoder().decode(DockConfiguration.self, from: data) {
-            configuration = savedConfiguration.validated()
-        }
         let permissionManager = injectedPermissionManager ?? PermissionManager()
         self.permissionManager = permissionManager
         self.launchAtLogin = injectedLaunchAtLogin ?? LaunchAtLoginService()
@@ -73,6 +70,10 @@ final class AppEnvironment: ObservableObject {
         self.windowCapture = injectedCapture ?? WindowCaptureService()
         self.windowObservation = injectedObservation ?? WindowObservationService()
         self.dockStore = injectedDockStore ?? DockStore()
+        self.configurationStore = ConfigurationStore()
+        if let savedConfiguration = configurationStore.load() {
+            configuration = savedConfiguration
+        }
         previousFrontmostProcessIdentifier = NSWorkspace.shared.frontmostApplication.map { Int32($0.processIdentifier) }
         previousApplicationToken = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification,
@@ -127,9 +128,7 @@ final class AppEnvironment: ObservableObject {
             guard let self else { return }
             self.configuration = configuration
             self.globalHotKey.update(shortcut: configuration.pinShortcut)
-            if let data = try? JSONEncoder().encode(configuration) {
-                UserDefaults.standard.set(data, forKey: "dockMini.configuration")
-            }
+            self.configurationStore.save(configuration)
         }
         globalHotKey.onRegistrationChange = { [weak self] isConflicting in
             self?.isPinShortcutConflicting = isConflicting
@@ -157,9 +156,7 @@ final class AppEnvironment: ObservableObject {
         let validated = newValue.validated()
         configuration = validated
         globalHotKey.update(shortcut: validated.pinShortcut)
-        if let data = try? JSONEncoder().encode(validated) {
-            UserDefaults.standard.set(data, forKey: "dockMini.configuration")
-        }
+        configurationStore.save(validated)
         dockController.apply(validated)
         settingsWindowController?.refreshLocalizedTitle()
     }
