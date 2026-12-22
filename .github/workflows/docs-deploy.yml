@@ -33,6 +33,8 @@ jobs:
         run: pnpm install --no-frozen-lockfile
       - name: Generate
         working-directory: docs/website
+        env:
+          NUXT_APP_BASE_URL: ${{ vars.NUXT_APP_BASE_URL || format('/{0}/', github.event.repository.name) }}
         run: pnpm generate
       - uses: actions/upload-pages-artifact@v3
         with:
