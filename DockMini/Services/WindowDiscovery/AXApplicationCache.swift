@@ -36,7 +36,7 @@ final class AXApplicationCache: @unchecked Sendable {
         defer { lock.unlock() }
         // Only reuse a cached element while its process is alive; a dead PID may have been recycled
         // for another process, in which case the stale element must be replaced.
-        if let cached = elements[processIdentifier], isProcessAlive(processIdentifier) {
+        if let cached = elements[processIdentifier], ProcessLiveness.isAlive(processIdentifier) {
             markRecentlyUsed(processIdentifier)
             return cached
         }
@@ -74,16 +74,4 @@ final class AXApplicationCache: @unchecked Sendable {
         order.removeAll { $0 == processIdentifier }
     }
 
-    /// Whether a process with this identifier currently runs.
-    ///
-    /// `NSRunningApplication(processIdentifier:)` can return nil even for the calling process, so
-    /// liveness uses the POSIX zero-signal probe instead. `kill(pid, 0)` performs no signal delivery:
-    /// success or `EPERM` (exists, but not ours to signal) means the process is alive; only `ESRCH`
-    /// means no process carries this identifier. The call is thread safe.
-    private func isProcessAlive(_ processIdentifier: Int32) -> Bool {
-        if kill(pid_t(processIdentifier), 0) == 0 {
-            return true
-        }
-        return errno != ESRCH
-    }
 }

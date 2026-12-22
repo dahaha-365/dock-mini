@@ -9,7 +9,10 @@ final class GlobalHotKeyService {
     private var hotKey: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
     var onPress: (() -> Void)?
-    var onRegistrationChange: ((Bool) -> Void)?
+    var onRegistrationChange: ((GlobalHotKeyRegistrationState) -> Void)?
+    /// Whether presses can be delivered at all. Without the event handler a registered shortcut
+    /// would never fire, so the shortcut must not be reported as usable.
+    private var isHandlerInstalled = false
 
     init() {
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -24,6 +27,7 @@ final class GlobalHotKeyService {
         if result != noErr {
             logger.error("Unable to install global hotkey event handler: \(result, privacy: .public)")
         }
+        isHandlerInstalled = result == noErr
     }
 
     func update(shortcut: PinShortcut) {
@@ -32,7 +36,12 @@ final class GlobalHotKeyService {
             self.hotKey = nil
         }
         guard shortcut.isEnabled else {
-            onRegistrationChange?(false)
+            onRegistrationChange?(.disabled)
+            return
+        }
+        guard isHandlerInstalled else {
+            logger.error("Global hotkey cannot be registered because its event handler is missing")
+            onRegistrationChange?(.failed)
             return
         }
         var registeredHotKey: EventHotKeyRef?
@@ -46,11 +55,11 @@ final class GlobalHotKeyService {
         )
         guard result == noErr else {
             logger.error("Unable to register global hotkey: \(result, privacy: .public)")
-            onRegistrationChange?(result == eventHotKeyExistsErr)
+            onRegistrationChange?(GlobalHotKeyRegistrationPolicy.state(isEnabled: true, status: result))
             return
         }
         hotKey = registeredHotKey
-        onRegistrationChange?(false)
+        onRegistrationChange?(.registered)
     }
 
     private func modifiers(for shortcut: PinShortcut) -> UInt32 {

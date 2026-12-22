@@ -26,6 +26,15 @@ final class DockController: ObservableObject {
         costOfValue: { $0.bytesPerRow * $0.height }
     )
     private var pinnedSnapshotMessages: [UUID: String] = [:]
+    /// The last frame a live preview showed for each pinned window.
+    ///
+    /// Stage Manager can move a window into a strip or another stage where the window server hands
+    /// out no content for it. The last content seen in this session is shown with a note instead of
+    /// nothing. It is bounded like the pin-time stills and dropped with the pin or a mode change.
+    private var lastLiveFrames = CostBoundedCache<UUID, CGImage>(
+        maximumCost: 12 * 1024 * 1024,
+        costOfValue: { $0.bytesPerRow * $0.height }
+    )
     /// Last known preview aspect ratio per window, so the panel is sized to that window while its next image loads.
     private var previewAspectRatios: [UUID: Double] = [:]
     var onActivateWindow: ((PinnedWindow) -> Void)?
@@ -68,6 +77,17 @@ final class DockController: ObservableObject {
     private let dragIconPanel = DragIconPanel()
     var activePreviewWindowID: UUID? { activePreviewID }
 
+    deinit {
+        // An explicit close() is still the owner's contract; this is a backstop for the observers and
+        // the delayed tasks, which must not outlive the controller.
+        screenObserverTokens.forEach(NotificationCenter.default.removeObserver)
+        hideTask?.cancel()
+        panelMoveTask?.cancel()
+        previewStartTask?.cancel()
+        previewStopTask?.cancel()
+        previewPanelReclaimTask?.cancel()
+    }
+
     func apply(_ configuration: DockConfiguration) {
         let previousMode = self.configuration.previewMode
         self.configuration = configuration
@@ -76,6 +96,7 @@ final class DockController: ObservableObject {
             snapshotGeneration &+= 1
             pinnedSnapshots.removeAll()
             pinnedSnapshotMessages.removeAll()
+            lastLiveFrames.removeAll()
             snapshotCaptureIDs.removeAll()
         }
         updatePanelContent()
@@ -515,6 +536,7 @@ final class DockController: ObservableObject {
         snapshotGeneration &+= 1
         pinnedSnapshots.removeAll()
         pinnedSnapshotMessages.removeAll()
+        lastLiveFrames.removeAll()
         snapshotCaptureIDs.removeAll()
         screenObserverTokens.forEach(NotificationCenter.default.removeObserver)
         screenObserverTokens.removeAll()
@@ -529,6 +551,7 @@ final class DockController: ObservableObject {
         pinnedWindows = windows
         let activeIDs = Set(windows.map(\.id))
         pinnedSnapshots.retainAll(keys: activeIDs)
+        lastLiveFrames.retainAll(keys: activeIDs)
         pinnedSnapshotMessages = pinnedSnapshotMessages.filter { activeIDs.contains($0.key) }
         previewAspectRatios = previewAspectRatios.filter { activeIDs.contains($0.key) }
         snapshotCaptureIDs.formIntersection(activeIDs)
@@ -653,7 +676,7 @@ final class DockController: ObservableObject {
         )
     }
 
-    private func previewEntered(_ window: PinnedWindow) {
+    func previewEntered(_ window: PinnedWindow) {
         guard window.availability == .available else { return }
         // With previews turned off, hovering a pinned item shows nothing; clicking still activates it.
         guard configuration.previewMode.showsPreview else { return }
@@ -681,9 +704,25 @@ final class DockController: ObservableObject {
                 guard let self, self.previewGeneration == generation else { return }
                 if let image {
                     self.previewAspectRatios[window.id] = Self.aspectRatio(of: image)
+                    if self.configuration.previewMode == .live {
+                        self.lastLiveFrames.insert(image, for: window.id)
+                    }
+                    self.previewImage = image
+                    self.previewMessage = Self.previewMessage(for: image, error: error, language: self.configuration.language)
+                } else {
+                    // The live preview has no image. A window that is not on screen falls back to the
+                    // last content this session showed for it; everything else keeps its message.
+                    let fallback = Self.livePreviewFallback(
+                        lastFrame: self.lastLiveFrames.value(for: window.id),
+                        error: error,
+                        language: self.configuration.language
+                    )
+                    if let fallbackImage = fallback.image {
+                        self.previewAspectRatios[window.id] = Self.aspectRatio(of: fallbackImage)
+                    }
+                    self.previewImage = fallback.image
+                    self.previewMessage = fallback.message
                 }
-                self.previewImage = image
-                self.previewMessage = Self.previewMessage(for: image, error: error, language: self.configuration.language)
                 self.showPreviewPanel()
             }
             if self.configuration.previewMode == .pinnedSnapshot {
@@ -707,28 +746,51 @@ final class DockController: ObservableObject {
         }
     }
 
+    /// The image and message to show when a live preview delivered no image.
+    ///
+    /// A window that is not on screen — an inactive tab, or a window Stage Manager moved into a strip
+    /// or another stage, for which the window server keeps no content — shows the last frame this
+    /// session captured for it, annotated like a still of its last content. Any other failure is
+    /// reported unchanged, so a stale image never hides a real problem.
+    static func livePreviewFallback(
+        lastFrame: CGImage?,
+        error: WindowServiceError?,
+        language: DockLanguage
+    ) -> (image: CGImage?, message: String?) {
+        if error == .windowNotVisible, let lastFrame {
+            return (lastFrame, DockStrings.text(.windowNotVisibleStill, language: language))
+        }
+        return (nil, previewMessage(for: nil, error: error, language: language))
+    }
+
     /// The message shown in the preview panel. A window that exists but is not on screen gets its own
     /// wording, because it is a different situation from a window that is gone.
-    private static func previewMessage(
+    ///
+    /// A still of such a window is its last content rather than a live view, so it keeps a message
+    /// next to the image instead of being presented as a live frame.
+    static func previewMessage(
         for image: CGImage?,
         error: WindowServiceError?,
         language: DockLanguage
     ) -> String? {
-        if image != nil { return nil }
+        if image != nil {
+            return error == .windowNotVisible
+                ? DockStrings.text(.windowNotVisibleStill, language: language)
+                : nil
+        }
         if error == .windowNotVisible {
             return DockStrings.text(.windowNotVisible, language: language)
         }
         return DragMonitorStatus.previewUnavailable.message
     }
 
-    private func previewExited() {
+    func previewExited() {
         cancelPreviewStopTask()
         if previewStartTask != nil {
-            previewGeneration &+= 1
-            activePreviewID = nil
-            cancelPreviewStartTask()
-            previewImage = nil
-            previewMessage = nil
+            // The preview of the item the pointer just left never started, and the preview that is still
+            // on screen belongs to another item. Close it and stop its capture session, so no stream
+            // outlives the item it shows.
+            stopPreview()
             return
         }
         let generation = previewGeneration

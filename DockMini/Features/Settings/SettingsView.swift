@@ -128,10 +128,17 @@ struct SettingsView: View {
                     if environment.configuration.pinShortcut.isEnabled {
                         Text(environment.configuration.pinShortcut.displayName)
                             .font(.system(.body, design: .monospaced))
-                        if environment.isPinShortcutConflicting {
+                        switch environment.pinShortcutRegistration {
+                        case .conflict:
                             Text("⚠️")
                                 .help(t(.shortcutConflict))
                                 .accessibilityLabel(t(.shortcutConflict))
+                        case .failed:
+                            Text("⚠️")
+                                .help(t(.shortcutUnavailable))
+                                .accessibilityLabel(t(.shortcutUnavailable))
+                        case .registered, .disabled:
+                            EmptyView()
                         }
                     } else {
                         Text(t(.disabled))

@@ -49,7 +49,7 @@ final class DockPanel: NSPanel {
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         hostingView.layer?.masksToBounds = true
-        hostingView.layer?.cornerRadius = 16
+        hostingView.layer?.cornerRadius = DockPanelBackdrop.cornerRadius
         contentView = hostingView
         hostingView.onResizePanel = { [weak self] handle, delta in self?.onResizePanel?(handle, delta) }
         acceptsMouseMovedEvents = true
@@ -444,7 +444,10 @@ private struct DockPanelContent: View {
     @State private var draggedWindowID: UUID?
     /// True once the pointer moved during a drag, so a click is not mistaken for a drag.
     @State private var didDragMove = false
-    @State private var hoveredWindowID: UUID?
+    /// Hover feedback is applied after the pointer settles, so sweeping across the panel does not
+    /// rebuild the item list for every item the pointer passes.
+    @StateObject private var hoverSettle = DockHoverSettle()
+    private var hoveredWindowID: UUID? { hoverSettle.hoveredWindowID }
 
     private func t(_ key: DockStrings.Key) -> String {
         DockStrings.text(key, language: configuration.language)
@@ -481,11 +484,20 @@ private struct DockPanelContent: View {
             maxHeight: .infinity,
             alignment: .center
         )
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: DockPanelBackdrop.cornerRadius, style: .continuous))
         .background {
             ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.regularMaterial)
+                if #available(macOS 26.0, *) {
+                    // The glass renders the surface and its rounded edge itself.
+                    Color.clear
+                        .glassEffect(
+                            .regular,
+                            in: RoundedRectangle(cornerRadius: DockPanelBackdrop.cornerRadius, style: .continuous)
+                        )
+                } else {
+                    RoundedRectangle(cornerRadius: DockPanelBackdrop.cornerRadius, style: .continuous)
+                        .fill(.regularMaterial)
+                }
                 DockPanelMoveView(
                     configuration: configuration,
                     onMovePanel: onMovePanel,
@@ -493,7 +505,7 @@ private struct DockPanelContent: View {
                 )
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: DockPanelBackdrop.cornerRadius, style: .continuous))
         .onPreferenceChange(DockItemFramePreferenceKey.self) {
             model.frames = $0
             reportHitRegions()
@@ -605,12 +617,10 @@ private struct DockPanelContent: View {
                 }
                 .onHover { isInside in
                     if isInside {
-                        hoveredWindowID = window.id
+                        hoverSettle.pointerEntered(window.id)
                         onPreviewEntered(window)
                     } else {
-                        if hoveredWindowID == window.id {
-                            hoveredWindowID = nil
-                        }
+                        hoverSettle.pointerExited(window.id)
                         onPreviewExited()
                     }
                 }
@@ -1043,7 +1053,7 @@ private struct DockPanelMoveView: NSViewRepresentable {
         private func isBlankMoveArea(at point: NSPoint) -> Bool {
             let width = bounds.width
             let height = bounds.height
-            let cornerRadius: CGFloat = 16
+            let cornerRadius = DockPanelBackdrop.cornerRadius
             guard bounds.contains(point),
                   point.x >= cornerRadius,
                   point.x <= width - cornerRadius,

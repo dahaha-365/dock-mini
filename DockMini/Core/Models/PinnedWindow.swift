@@ -71,11 +71,12 @@ extension PinnedWindow: Codable {
         displayLabel = Self.defaultLabel(for: bundleIdentifier)
     }
 
+    /// Encodes only the safe fields. A title is never written: it is window content, and state
+    /// written by an earlier version that carried one still decodes.
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(id, forKey: .id)
         try values.encode(bundleIdentifier, forKey: .bundleIdentifier)
-        try values.encodeIfPresent(title, forKey: .title)
         try values.encode(addedAt, forKey: .addedAt)
     }
 }

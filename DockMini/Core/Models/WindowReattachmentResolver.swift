@@ -24,23 +24,61 @@ enum WindowReattachmentResolver {
         })
     }
 
+    /// The windows of one process that can be bound to an entry again.
+    ///
+    /// - Parameter accessibilityWindows: The Accessibility standard windows the application reports,
+    ///   or `nil` when Accessibility is unavailable. An empty list means the application exposes no
+    ///   standard window at all: its remaining CoreGraphics windows are background or stale surfaces
+    ///   that cannot be raised when clicked later, so none of them is offered.
+    static func reattachmentCandidates(
+        among processWindows: [WindowCandidate],
+        accessibilityWindows: [AccessibilityWindowFrame]?
+    ) -> [WindowCandidate] {
+        guard let accessibilityWindows else {
+            return foregroundFirst(processWindows.filter(isRealWindow))
+        }
+        guard !accessibilityWindows.isEmpty else { return [] }
+        return standardWindowCandidates(matching: accessibilityWindows, among: processWindows)
+    }
+
     /// Keeps the candidates whose frames match an Accessibility standard window: the windows Mission Control lists.
     static func standardWindowCandidates(
         matching accessibilityFrames: [CGRect],
         among candidates: [WindowCandidate]
     ) -> [WindowCandidate] {
-        let orderedFrames = accessibilityFrames.enumerated().sorted { lhs, rhs in
-            let lhsMatches = candidates.filter { WindowCandidateResolver.boundsMatch($0.bounds, lhs.element) }.count
-            let rhsMatches = candidates.filter { WindowCandidateResolver.boundsMatch($0.bounds, rhs.element) }.count
+        standardWindowCandidates(
+            matching: accessibilityFrames.map { AccessibilityWindowFrame(title: nil, frame: $0) },
+            among: candidates
+        )
+    }
+
+    /// Keeps the candidates that represent an Accessibility standard window.
+    ///
+    /// A candidate whose bounds agree with the Accessibility frame is matched directly. Under Stage
+    /// Manager the window server reports the strip thumbnail instead of the window's own frame, so
+    /// an unmatched Accessibility window is paired with its scaled-down presentation.
+    static func standardWindowCandidates(
+        matching accessibilityWindows: [AccessibilityWindowFrame],
+        among candidates: [WindowCandidate]
+    ) -> [WindowCandidate] {
+        let realCandidates = candidates.filter(isRealWindow)
+        let orderedWindows = accessibilityWindows.enumerated().sorted { lhs, rhs in
+            let lhsMatches = realCandidates.filter { WindowCandidateResolver.boundsMatch($0.bounds, lhs.element.frame) }.count
+            let rhsMatches = realCandidates.filter { WindowCandidateResolver.boundsMatch($0.bounds, rhs.element.frame) }.count
             let lhsRank = lhsMatches == 0 ? Int.max : lhsMatches
             let rhsRank = rhsMatches == 0 ? Int.max : rhsMatches
             return lhsRank == rhsRank ? lhs.offset < rhs.offset : lhsRank < rhsRank
         }
-        var availableCandidates = candidates
+        var availableCandidates = realCandidates
         var result: [WindowCandidate] = []
+        var unmatchedWindows: [AccessibilityWindowFrame] = []
 
-        for (_, frame) in orderedFrames {
-            guard !availableCandidates.isEmpty else { break }
+        for (_, window) in orderedWindows {
+            let frame = window.frame
+            guard !availableCandidates.isEmpty else {
+                unmatchedWindows.append(window)
+                continue
+            }
             let boundsMatches = availableCandidates.filter {
                 WindowCandidateResolver.boundsMatch($0.bounds, frame)
             }
@@ -61,9 +99,28 @@ enum WindowReattachmentResolver {
             // this frame belongs to a later frame and must not be stolen by a greedy assignment.
             guard let nearest = availableCandidates.min(by: {
                 frameDistance($0.bounds, from: frame) < frameDistance($1.bounds, from: frame)
-            }), isReasonableProxy(nearest.bounds, for: frame) else { continue }
+            }), isReasonableProxy(nearest.bounds, for: frame) else {
+                unmatchedWindows.append(window)
+                continue
+            }
             result.append(nearest)
             availableCandidates.removeAll { $0.matchesRuntimeIdentity(of: nearest) }
+        }
+
+        // Stage Manager presents a window in the strip as a scaled-down thumbnail. Pair each
+        // Accessibility window that matched no real window with its presentation; a real window that
+        // already matched keeps its place.
+        var presentationCandidates = candidates.filter(\.isOnScreen)
+        for matched in result {
+            presentationCandidates.removeAll { $0.matchesRuntimeIdentity(of: matched) }
+        }
+        for window in unmatchedWindows {
+            guard let presentation = StageManagerPresentationResolver.match(
+                for: window,
+                among: presentationCandidates
+            ) else { continue }
+            result.append(presentation)
+            presentationCandidates.removeAll { $0.matchesRuntimeIdentity(of: presentation) }
         }
         return foregroundFirst(result)
     }

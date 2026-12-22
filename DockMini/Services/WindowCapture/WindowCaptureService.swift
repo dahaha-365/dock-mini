@@ -6,10 +6,16 @@ import ScreenCaptureKit
 
 @MainActor
 final class WindowCaptureService: WindowCapturing {
+    /// Reads the Accessibility frames that tell a Stage Manager thumbnail apart from its window.
+    private let accessibilityWindows: AccessibilityWindowReading
     private var stream: SCStream?
     private var output: WindowPreviewStreamOutput?
     private var activeWindowID: UUID?
     private var generation: UInt64 = 0
+
+    init(accessibilityWindows: AccessibilityWindowReading? = nil) {
+        self.accessibilityWindows = accessibilityWindows ?? AccessibilityWindowReader()
+    }
 
     func captureStill(for window: PinnedWindow) async throws -> CGImage {
         guard #available(macOS 14.0, *),
@@ -34,17 +40,29 @@ final class WindowCaptureService: WindowCapturing {
         }
 
         let target = content.windows[index]
+        // A window Stage Manager presents as a strip thumbnail is reported as on screen at the
+        // thumbnail's frame; capturing it would return the skewed thumbnail instead of the window.
+        if target.isOnScreen,
+           await isStageManagerThumbnail(window: window, frame: target.frame) {
+            throw WindowServiceError.windowNotVisible
+        }
         let filter = SCContentFilter(desktopIndependentWindow: target)
         let configuration = SCStreamConfiguration()
         let captureSize = WindowCaptureResolution.size(for: target.frame)
         configuration.width = Int(captureSize.width)
         configuration.height = Int(captureSize.height)
         configuration.showsCursor = false
+        let isOnScreen = target.isOnScreen
 
         return try await withCheckedThrowingContinuation { continuation in
             SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) { image, error in
                 if let image {
                     continuation.resume(returning: image)
+                } else if !isOnScreen {
+                    // The window is in the session but not on screen, and the window server keeps no
+                    // content for it right now, for example a window parked in another Stage Manager
+                    // stage.
+                    continuation.resume(throwing: WindowServiceError.windowNotVisible)
                 } else {
                     continuation.resume(throwing: error ?? WindowServiceError.windowNoLongerAvailable)
                 }
@@ -94,6 +112,16 @@ final class WindowCaptureService: WindowCapturing {
                 throw WindowServiceError.windowNoLongerAvailable
             }
             let shareableWindow = content.windows[targetIndex]
+            let isThumbnail = shareableWindow.isOnScreen
+                ? await isStageManagerThumbnail(window: window, frame: shareableWindow.frame)
+                : false
+            guard generation == currentGeneration else { return }
+            if isThumbnail {
+                // The window is on screen only as a Stage Manager thumbnail. Streaming it would show
+                // the thumbnail; it has no window content to stream right now.
+                activeWindowID = nil
+                throw WindowServiceError.windowNotVisible
+            }
 
             let filter = SCContentFilter(desktopIndependentWindow: shareableWindow)
             let configuration = SCStreamConfiguration()
@@ -140,6 +168,17 @@ final class WindowCaptureService: WindowCapturing {
         }
     }
 
+    /// Whether Stage Manager currently presents the window as a strip thumbnail.
+    private func isStageManagerThumbnail(window: PinnedWindow, frame: CGRect) async -> Bool {
+        guard let processIdentifier = window.processIdentifier else { return false }
+        let windows = await accessibilityWindows.standardWindows(ofProcessIdentifier: processIdentifier)
+        return StageManagerPresentationResolver.isThumbnail(
+            windowFrame: frame,
+            windowTitle: window.title,
+            accessibilityWindows: windows
+        )
+    }
+
     /// Whether the window is still known to the session but is not on screen.
     private func windowExists(butIsOffScreen windowID: UInt32, processIdentifier: Int32) async -> Bool {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(
@@ -150,6 +189,12 @@ final class WindowCaptureService: WindowCapturing {
             shareableWindow.windowID == windowID
                 && Int32(shareableWindow.owningApplication?.processID ?? -1) == processIdentifier
         }
+    }
+
+    deinit {
+        // A stream that is still running would keep delivering frames to an output whose owner is
+        // gone. An explicit stopPreview() is still the owner's contract; this is a backstop.
+        stream?.stopCapture { _ in }
     }
 
     func stopPreview() async {
@@ -165,17 +210,34 @@ final class WindowCaptureService: WindowCapturing {
 }
 
 private final class WindowPreviewStreamOutput: NSObject, SCStreamOutput, SCStreamDelegate {
-    let queue = DispatchQueue(label: "com.dockmini.preview.frames", qos: .userInitiated)
+    let queue: DispatchQueue
     /// CIContext creation is expensive; Apple's guidance is to create one and reuse it. A per-session
     /// context kept Metal/IOAccelerator allocations alive between preview hovers, so all outputs share one.
     private static let frameContext = CIContext(options: [.cacheIntermediates: false])
-    private let latestFrameBuffer = LatestFrameBuffer<CGImage>()
-    private let onFrame: (CGImage?) -> Void
+    /// Frames are coalesced before they are converted: a frame that a newer frame replaces while the
+    /// consumer is busy is never rendered into an image.
+    private let delivery: CoalescingFrameDelivery<CVPixelBuffer, CGImage>
     private let onStreamFailure: () -> Void
 
     init(onFrame: @escaping (CGImage?) -> Void, onStreamFailure: @escaping () -> Void) {
-        self.onFrame = onFrame
+        let queue = DispatchQueue(label: "com.dockmini.preview.frames", qos: .userInitiated)
+        self.queue = queue
         self.onStreamFailure = onStreamFailure
+        self.delivery = CoalescingFrameDelivery(
+            queue: queue,
+            transform: { pixelBuffer in
+                Self.frameContext.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: CGRect(
+                    x: 0,
+                    y: 0,
+                    width: CVPixelBufferGetWidth(pixelBuffer),
+                    height: CVPixelBufferGetHeight(pixelBuffer)
+                ))
+            },
+            deliver: { image in
+                DispatchQueue.main.async { onFrame(image) }
+            }
+        )
+        super.init()
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -183,17 +245,7 @@ private final class WindowPreviewStreamOutput: NSObject, SCStreamOutput, SCStrea
               CMSampleBufferIsValid(sampleBuffer),
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer)
         else { return }
-        guard let image = Self.frameContext.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: CGRect(
-            x: 0,
-            y: 0,
-            width: CVPixelBufferGetWidth(pixelBuffer),
-            height: CVPixelBufferGetHeight(pixelBuffer)
-        )) else { return }
-        guard latestFrameBuffer.offer(image) else { return }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let latestFrame = self.latestFrameBuffer.takeLatest() else { return }
-            self.onFrame(latestFrame)
-        }
+        delivery.offer(pixelBuffer)
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {

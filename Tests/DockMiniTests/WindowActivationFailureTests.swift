@@ -11,6 +11,24 @@ final class WindowActivationFailureTests: XCTestCase {
         XCTAssertFalse(WindowServiceError.windowNotVisible.marksPinnedWindowUnavailable)
     }
 
+    /// `NSRunningApplication.activate` returns false when macOS refuses to bring the application
+    /// forward. That does not mean the process is gone, so the entry must not be marked unavailable.
+    func testARefusedFrontRequestIsNotReportedAsProcessNotRunning() {
+        XCTAssertNil(WindowActivationFrontPolicy.error(activateSucceeded: false, isProcessAlive: true))
+        XCTAssertNil(WindowActivationFrontPolicy.error(activateSucceeded: true, isProcessAlive: true))
+    }
+
+    func testAProcessThatIsGoneIsReportedAsProcessNotRunning() {
+        XCTAssertEqual(
+            WindowActivationFrontPolicy.error(activateSucceeded: false, isProcessAlive: false),
+            .processNotRunning
+        )
+        XCTAssertEqual(
+            WindowActivationFrontPolicy.error(activateSucceeded: true, isProcessAlive: false),
+            .processNotRunning
+        )
+    }
+
     func testAMissingWindowIsMarkedUnavailable() {
         XCTAssertTrue(WindowServiceError.windowNoLongerAvailable.marksPinnedWindowUnavailable)
         XCTAssertTrue(WindowServiceError.processNotRunning.marksPinnedWindowUnavailable)

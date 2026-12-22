@@ -71,6 +71,32 @@ enum WindowCandidateResolver {
         return disambiguate(processCandidates, by: title)
     }
 
+    /// The CoreGraphics window an Accessibility window belongs to.
+    ///
+    /// Bounds and titles normally agree. Under Stage Manager the window server reports the strip
+    /// thumbnail's frame, and CoreGraphics can hide the title, so an Accessibility window that
+    /// matches no CoreGraphics window directly is paired with its scaled-down presentation.
+    static func addressableCandidate(
+        processIdentifier: Int32,
+        bounds: CGRect,
+        title: String?,
+        among candidates: [WindowCandidate]
+    ) -> WindowCandidate? {
+        if let direct = uniqueCandidate(
+            processIdentifier: processIdentifier,
+            bounds: bounds,
+            title: title,
+            among: candidates
+        ) {
+            return direct
+        }
+        let processCandidates = candidates.filter { $0.processIdentifier == processIdentifier }
+        return StageManagerPresentationResolver.match(
+            for: AccessibilityWindowFrame(title: title, frame: bounds),
+            among: processCandidates
+        )
+    }
+
     /// Picks the one window whose title matches the given title.
     ///
     /// The Accessibility title of a window can carry a suffix that the CoreGraphics title does not

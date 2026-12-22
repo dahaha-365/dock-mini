@@ -101,6 +101,11 @@ final class PinnedContentRefreshCoordinator {
         stopCadence()
     }
 
+    deinit {
+        // An explicit shutdown() is still the owner's contract; this is a backstop for the cadence.
+        cadenceTask?.cancel()
+    }
+
     // MARK: Test-only introspection
 
     #if DEBUG

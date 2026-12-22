@@ -3,27 +3,43 @@ import ApplicationServices
 import CoreGraphics
 import os
 
+private let windowDiscoveryLogger = Logger(subsystem: "com.dockmini.app", category: "window-discovery")
+
 @MainActor
 final class WindowDiscoveryService: WindowDiscovering {
-    private let logger = Logger(subsystem: "com.dockmini.app", category: "window-discovery")
     private let axApplicationCache: AXApplicationCache
 
     init(axApplicationCache: AXApplicationCache = .shared) {
         self.axApplicationCache = axApplicationCache
     }
 
-    func visibleWindowCandidates() async throws -> [WindowCandidate] {
-        guard let rows = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else {
-            return []
-        }
-
-        return WindowListMapper.candidates(from: rows)
+    func allSessionWindowCandidates() async throws -> [WindowCandidate] {
+        // Enumerating the session and resolving bundle identifiers touches CoreGraphics and
+        // LaunchServices, which can block. Run that work off the main actor so a visible panel's
+        // refresh never stalls the UI; the value-type candidates are returned across actors safely.
+        await Task.detached(priority: .userInitiated) {
+            Self.enumerateAllWindowCandidates()
+        }.value
     }
 
-    func frontmostWindowCandidate(processIdentifier: Int32, excludingProcessID: Int32) -> WindowCandidate? {
+    /// The window the application currently has in front. The window list and the Accessibility
+    /// attributes of the application are read off the main actor.
+    func frontmostWindowCandidate(processIdentifier: Int32, excludingProcessID: Int32) async -> WindowCandidate? {
+        let cache = axApplicationCache
+        return await Task.detached(priority: .userInitiated) {
+            Self.frontmostWindowCandidate(
+                processIdentifier: processIdentifier,
+                excludingProcessID: excludingProcessID,
+                using: cache
+            )
+        }.value
+    }
+
+    private nonisolated static func frontmostWindowCandidate(
+        processIdentifier: Int32,
+        excludingProcessID: Int32,
+        using cache: AXApplicationCache
+    ) -> WindowCandidate? {
         guard processIdentifier != excludingProcessID,
               AXIsProcessTrusted()
         else { return nil }
@@ -37,7 +53,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         guard onScreenCandidates.contains(where: {
             $0.processIdentifier == processIdentifier && $0.processIdentifier != excludingProcessID
         }) else { return nil }
-        let app = axApplicationCache.application(for: processIdentifier)
+        let app = cache.application(for: processIdentifier)
         for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
             var windowReference: CFTypeRef?
             guard AXUIElementCopyAttributeValue(app, attribute as CFString, &windowReference) == .success,
@@ -45,8 +61,8 @@ final class WindowDiscoveryService: WindowDiscovering {
                   CFGetTypeID(windowReference) == AXUIElementGetTypeID()
             else { continue }
             let window = unsafeBitCast(windowReference, to: AXUIElement.self)
-            guard let bounds = Self.accessibilityBounds(of: window) else { continue }
-            let title = Self.accessibilityTitle(of: window)
+            guard let bounds = accessibilityBounds(of: window) else { continue }
+            let title = accessibilityTitle(of: window)
             if let candidate = WindowCandidateResolver.uniqueCandidate(
                 processIdentifier: processIdentifier,
                 bounds: bounds,
@@ -57,15 +73,6 @@ final class WindowDiscoveryService: WindowDiscovering {
             }
         }
         return nil
-    }
-
-    func allSessionWindowCandidates() async throws -> [WindowCandidate] {
-        // Enumerating the session and resolving bundle identifiers touches CoreGraphics and
-        // LaunchServices, which can block. Run that work off the main actor so a visible panel's
-        // refresh never stalls the UI; the value-type candidates are returned across actors safely.
-        await Task.detached(priority: .userInitiated) {
-            Self.enumerateAllWindowCandidates()
-        }.value
     }
 
     /// Enumerates every session window off the main actor. It depends only on thread-safe
@@ -86,74 +93,94 @@ final class WindowDiscoveryService: WindowDiscovering {
         }
     }
 
-    /// Every window of the session in one enumeration. A refresh pass matches all pinned windows
-    /// against this list instead of enumerating once per pinned window.
-    func allWindowCandidates() -> [WindowCandidate] {
-        Self.enumerateAllWindowCandidates()
+    /// One snapshot of the session's windows plus the real windows of the requested apps.
+    ///
+    /// This is the only entry point that enumerates the session for a refresh or a reattachment. The
+    /// enumeration and the Accessibility lookups that map app windows to real windows run off the main
+    /// actor, so revealing the panel or opening the menu never stalls the UI.
+    func windowSnapshot(forBundleIdentifiers bundleIdentifiers: [String]) async -> WindowRefreshSnapshot {
+        let cache = axApplicationCache
+        return await Task.detached(priority: .userInitiated) {
+            Self.windowSnapshot(forBundleIdentifiers: bundleIdentifiers, using: cache)
+        }.value
     }
 
-    /// One snapshot of the session's windows plus the real windows of the requested apps.
-    func windowSnapshot(forBundleIdentifiers bundleIdentifiers: [String]) -> WindowRefreshSnapshot {
-        let allCandidates = allWindowCandidates()
+    private nonisolated static func windowSnapshot(
+        forBundleIdentifiers bundleIdentifiers: [String],
+        using cache: AXApplicationCache
+    ) -> WindowRefreshSnapshot {
+        let allCandidates = enumerateAllWindowCandidates()
         var snapshot = WindowRefreshSnapshot(allCandidates: allCandidates)
-        var accessibilityFrames: [Int32: [CGRect]] = [:]
+        var accessibilityWindows: [Int32: [AccessibilityWindowFrame]] = [:]
         for bundleIdentifier in bundleIdentifiers {
             snapshot.reattachableByBundleIdentifier[bundleIdentifier] = reattachableCandidates(
                 for: bundleIdentifier,
                 among: allCandidates,
-                accessibilityFrames: &accessibilityFrames
+                accessibilityWindows: &accessibilityWindows,
+                using: cache
             )
         }
         return snapshot
     }
 
-    /// Uses the app's Accessibility standard-window count when available, mapping each entry to a distinct
-    /// real-sized CoreGraphics window. Falls back to all real-sized app windows if Accessibility is unavailable.
-    func reattachableWindowCandidates(bundleIdentifier: String) -> [WindowCandidate] {
-        let allCandidates = allWindowCandidates()
-        var accessibilityFrames: [Int32: [CGRect]] = [:]
-        return reattachableCandidates(
-            for: bundleIdentifier,
-            among: allCandidates,
-            accessibilityFrames: &accessibilityFrames
-        )
-    }
-
-    private func reattachableCandidates(
+    /// Offers the windows an application really presents: its Accessibility standard windows, with
+    /// Stage Manager strip thumbnails paired to their real window. A CoreGraphics window without an
+    /// Accessibility standard window cannot be raised when it is clicked later, so it is not offered.
+    /// Falls back to real-sized app windows only when Accessibility is unavailable.
+    private nonisolated static func reattachableCandidates(
         for bundleIdentifier: String,
         among allCandidates: [WindowCandidate],
-        accessibilityFrames: inout [Int32: [CGRect]]
+        accessibilityWindows: inout [Int32: [AccessibilityWindowFrame]],
+        using cache: AXApplicationCache
     ) -> [WindowCandidate] {
-        let realWindows = allCandidates.filter {
-            $0.bundleIdentifier == bundleIdentifier && WindowReattachmentResolver.isRealWindow($0)
-        }
+        let bundleWindows = allCandidates.filter { $0.bundleIdentifier == bundleIdentifier }
+        let processIdentifiers = Set(bundleWindows.map(\.processIdentifier))
         guard AXIsProcessTrusted() else {
-            return WindowReattachmentResolver.foregroundFirst(realWindows)
+            let realWindows = bundleWindows.filter(WindowReattachmentResolver.isRealWindow)
+            return WindowReattachmentResolver.reattachmentCandidates(
+                among: realWindows,
+                accessibilityWindows: nil
+            )
         }
 
         var choices: [WindowCandidate] = []
-        for processIdentifier in Set(realWindows.map(\.processIdentifier)) {
-            let processWindows = realWindows.filter { $0.processIdentifier == processIdentifier }
-            let frames: [CGRect]
-            if let cached = accessibilityFrames[processIdentifier] {
-                frames = cached
+        for processIdentifier in processIdentifiers {
+            let processWindows = bundleWindows.filter { $0.processIdentifier == processIdentifier }
+            let standardWindows: [AccessibilityWindowFrame]
+            if let cached = accessibilityWindows[processIdentifier] {
+                standardWindows = cached
             } else {
-                frames = standardWindowFrames(processIdentifier: processIdentifier)
-                accessibilityFrames[processIdentifier] = frames
+                standardWindows = AccessibilityWindowReader.readStandardWindows(
+                    processIdentifier: processIdentifier,
+                    using: cache
+                )
+                accessibilityWindows[processIdentifier] = standardWindows
             }
-            guard !frames.isEmpty else {
-                choices += processWindows
-                continue
-            }
-            choices += WindowReattachmentResolver.standardWindowCandidates(
-                matching: frames,
-                among: processWindows
+            choices += WindowReattachmentResolver.reattachmentCandidates(
+                among: processWindows,
+                accessibilityWindows: standardWindows
             )
         }
         return WindowReattachmentResolver.foregroundFirst(choices)
     }
 
-    func candidate(at point: CGPoint, excludingProcessID: Int32) -> WindowCandidate? {
+    /// The window a drag started on.
+    ///
+    /// The caller resolves the origin while a drag is in flight, and the window under the pointer belongs
+    /// to another process that may be busy. Enumerating the window list and asking that process for its
+    /// Accessibility windows therefore runs off the main actor, so neither the pointer nor the event tap waits.
+    func candidate(at point: CGPoint, excludingProcessID: Int32) async -> WindowCandidate? {
+        let cache = axApplicationCache
+        return await Task.detached(priority: .userInitiated) {
+            Self.resolveCandidate(at: point, excludingProcessID: excludingProcessID, using: cache)
+        }.value
+    }
+
+    private nonisolated static func resolveCandidate(
+        at point: CGPoint,
+        excludingProcessID: Int32,
+        using cache: AXApplicationCache
+    ) -> WindowCandidate? {
         guard AXIsProcessTrusted(),
               let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
@@ -166,13 +193,13 @@ final class WindowDiscoveryService: WindowDiscovering {
                 $0.bounds.contains(point)
         }
         guard let frontmost = hitCandidates.first else {
-            logger.notice("Drag origin has no on-screen window; hit candidates: 0")
+            windowDiscoveryLogger.notice("Drag origin has no on-screen window; hit candidates: 0")
             return nil
         }
         var frameCache: [Int32: [CGRect]] = [:]
         func frames(for processIdentifier: Int32) -> [CGRect] {
             if let cached = frameCache[processIdentifier] { return cached }
-            let frames = standardWindowFrames(processIdentifier: processIdentifier)
+            let frames = standardWindowFrames(processIdentifier: processIdentifier, using: cache)
             frameCache[processIdentifier] = frames
             return frames
         }
@@ -187,30 +214,37 @@ final class WindowDiscoveryService: WindowDiscovering {
         if frames(for: frontmost.processIdentifier).isEmpty, sameProcessHits.count == 1 {
             return frontmost
         }
-        logger.notice("Drag origin rejected: hit windows \(hitCandidates.count, privacy: .public), standard frames \(frames(for: frontmost.processIdentifier).count, privacy: .public)")
+        windowDiscoveryLogger.notice("Drag origin rejected: hit windows \(hitCandidates.count, privacy: .public), standard frames \(frames(for: frontmost.processIdentifier).count, privacy: .public)")
         return nil
     }
 
     /// Frames of title-bar Accessibility standard windows. This is an app-provided list, not a direct query
     /// of Mission Control; apps may omit windows or report frames that differ slightly from CoreGraphics.
-    private func standardWindowFrames(processIdentifier: Int32) -> [CGRect] {
-        var windowsReference: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(
-            axApplicationCache.application(for: processIdentifier),
-            kAXWindowsAttribute as CFString,
-            &windowsReference
-        ) == .success, let windows = windowsReference as? [AXUIElement] else { return [] }
-        return windows.compactMap { window -> CGRect? in
-            var subroleReference: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subroleReference) == .success,
-                  (subroleReference as? String) == (kAXStandardWindowSubrole as String)
-            else { return nil }
-            return Self.accessibilityBounds(of: window)
-        }
+    private nonisolated static func standardWindowFrames(
+        processIdentifier: Int32,
+        using cache: AXApplicationCache
+    ) -> [CGRect] {
+        AccessibilityWindowReader.readStandardWindows(
+            processIdentifier: processIdentifier,
+            using: cache
+        ).map(\.frame)
     }
 
-    func isCurrent(_ candidate: WindowCandidate) -> Bool {
-        currentCandidate(matching: candidate) != nil
+    /// Whether the runtime window tuple is still current. The session window list is read off the main actor,
+    /// so a drop that validates a window never blocks the pointer or the panel.
+    func isCurrent(_ candidate: WindowCandidate) async -> Bool {
+        await Task.detached(priority: .userInitiated) {
+            Self.currentCandidate(matching: candidate) != nil
+        }.value
+    }
+
+    private nonisolated static func currentCandidate(matching candidate: WindowCandidate) -> WindowCandidate? {
+        guard let rows = CGWindowListCopyWindowInfo(
+            [.optionAll, .excludeDesktopElements],
+            kCGNullWindowID
+        ) as? [[String: Any]] else { return nil }
+        let current = WindowListMapper.candidates(from: rows)
+        return WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current)
     }
 
     func liveTitle(for candidate: WindowCandidate) async -> String? {
@@ -246,21 +280,27 @@ final class WindowDiscoveryService: WindowDiscovering {
         return Self.accessibilityTitle(of: matches[0])
     }
 
-    func currentCandidate(matching candidate: WindowCandidate) -> WindowCandidate? {
-        guard let rows = CGWindowListCopyWindowInfo(
-            [.optionAll, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else { return nil }
-        let current = WindowListMapper.candidates(from: rows)
-        return WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current)
+    /// Moves the exact window back to where a drag started. Resolving the Accessibility window and animating
+    /// it both message the owning application, so the whole restore runs off the main actor.
+    func restoreWindowPosition(_ candidate: WindowCandidate) async -> Bool {
+        let cache = axApplicationCache
+        return await Task.detached(priority: .userInitiated) {
+            await Self.restoreWindowPosition(candidate, using: cache)
+        }.value
     }
 
-    func restoreWindowPosition(_ candidate: WindowCandidate) async -> Bool {
-        guard let window = resolveWindow(for: candidate) else { return false }
+    private nonisolated static func restoreWindowPosition(
+        _ candidate: WindowCandidate,
+        using cache: AXApplicationCache
+    ) async -> Bool {
+        guard let window = resolveWindow(for: candidate, using: cache) else { return false }
         return await animateWindow(window, to: candidate.bounds.origin)
     }
 
-    private func resolveWindow(for candidate: WindowCandidate) -> AXUIElement? {
+    private nonisolated static func resolveWindow(
+        for candidate: WindowCandidate,
+        using cache: AXApplicationCache
+    ) -> AXUIElement? {
         guard AXIsProcessTrusted(),
               let rows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
@@ -268,7 +308,7 @@ final class WindowDiscoveryService: WindowDiscovering {
         guard let currentCandidate = WindowCandidateResolver.matchingRuntimeIdentity(of: candidate, among: current) else {
             return nil
         }
-        let app = axApplicationCache.application(for: candidate.processIdentifier)
+        let app = cache.application(for: candidate.processIdentifier)
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windowsReference) == .success,
               let windows = windowsReference as? [AXUIElement]
@@ -284,9 +324,9 @@ final class WindowDiscoveryService: WindowDiscovering {
         return matches.first
     }
 
-    private func animateWindow(_ window: AXUIElement, to target: CGPoint) async -> Bool {
+    private nonisolated static func animateWindow(_ window: AXUIElement, to target: CGPoint) async -> Bool {
         // AX positions use the same global top-left coordinate space as CGWindow bounds, not AppKit's bottom-left space.
-        let start = Self.accessibilityBounds(of: window)?.origin ?? target
+        let start = accessibilityBounds(of: window)?.origin ?? target
         for position in WindowRestoreAnimation.positions(from: start, to: target, frameCount: WindowRestoreAnimation.frameCount) {
             guard setPosition(position, of: window) else { return false }
             try? await Task.sleep(for: WindowRestoreAnimation.frameDelay)
@@ -294,14 +334,16 @@ final class WindowDiscoveryService: WindowDiscovering {
         return true
     }
 
-    private func setPosition(_ position: CGPoint, of window: AXUIElement) -> Bool {
+    private nonisolated static func setPosition(_ position: CGPoint, of window: AXUIElement) -> Bool {
         var framePosition = position
         guard let value = AXValueCreate(.cgPoint, &framePosition) else { return false }
         return AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success
     }
 
+    /// Whether a process with this identifier currently runs. The shared POSIX probe answers this,
+    /// because `NSRunningApplication` can return nil for a process that runs.
     func isProcessRunning(_ processIdentifier: Int32) -> Bool {
-        NSRunningApplication(processIdentifier: pid_t(processIdentifier)) != nil
+        ProcessLiveness.isAlive(processIdentifier)
     }
 
     func isApplicationRunning(bundleIdentifier: String) -> Bool {
@@ -336,16 +378,16 @@ final class WindowDiscoveryService: WindowDiscovering {
 
     /// Accessibility positions use the same global top-left space as CoreGraphics window bounds, so they are compared
     /// directly. Titles are optional: without Screen Recording, CoreGraphics hides other apps' titles.
-    private func accessibilityIdentity(
+    private nonisolated static func accessibilityIdentity(
         _ element: AXUIElement,
         processIdentifier: Int32,
         among candidates: [WindowCandidate]
     ) -> WindowCandidate? {
-        guard let bounds = Self.accessibilityBounds(of: element) else { return nil }
+        guard let bounds = accessibilityBounds(of: element) else { return nil }
         return WindowCandidateResolver.uniqueCandidate(
             processIdentifier: processIdentifier,
             bounds: bounds,
-            title: Self.accessibilityTitle(of: element),
+            title: accessibilityTitle(of: element),
             among: candidates
         )
     }

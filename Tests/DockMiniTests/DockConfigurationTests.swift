@@ -821,37 +821,33 @@ final class DockConfigurationTests: XCTestCase {
         ))
     }
 
-    func testWindowDragSessionOnlyAcceptsSufficientCurrentDragDroppedOnDock() {
+    func testWindowDragSessionOnlyAcceptsSufficientDragDroppedOnDock() {
         let candidate = makeCandidate(windowID: 20, processIdentifier: 200)
         var session = WindowDragSession(threshold: 8)
 
         session.begin(at: .zero, candidate: candidate)
         session.move(to: CGPoint(x: 5, y: 5))
-        XCTAssertEqual(session.finish(isDropTarget: true, originIsCurrent: true), .dragTooShort)
+        XCTAssertEqual(session.finish(isDropTarget: true), .dragTooShort)
 
         session.begin(at: .zero, candidate: candidate)
         session.move(to: CGPoint(x: 8, y: 0))
-        XCTAssertEqual(session.finish(isDropTarget: false, originIsCurrent: true), .outsideDropTarget)
+        XCTAssertEqual(session.finish(isDropTarget: false), .outsideDropTarget)
 
         session.begin(at: .zero, candidate: nil)
         session.move(to: CGPoint(x: 8, y: 0))
-        XCTAssertNil(session.finish(isDropTarget: false, originIsCurrent: false))
+        XCTAssertNil(session.finish(isDropTarget: false))
 
         session.begin(at: .zero, candidate: nil)
         session.move(to: CGPoint(x: 8, y: 0))
-        XCTAssertEqual(session.finish(isDropTarget: true, originIsCurrent: false), .noEligibleOrigin)
+        XCTAssertEqual(session.finish(isDropTarget: true), .noEligibleOrigin)
 
         session.begin(at: .zero, candidate: candidate)
         session.move(to: CGPoint(x: 0, y: 8))
-        XCTAssertEqual(session.finish(isDropTarget: true, originIsCurrent: false), .staleOrigin)
-
-        session.begin(at: .zero, candidate: candidate)
-        session.move(to: CGPoint(x: 0, y: 8))
-        XCTAssertEqual(session.finish(isDropTarget: true, originIsCurrent: true), .accepted(candidate))
+        XCTAssertEqual(session.finish(isDropTarget: true), .accepted(candidate))
 
         session.begin(at: .zero, candidate: nil)
         session.move(to: CGPoint(x: 0, y: 8))
-        XCTAssertEqual(session.finish(isDropTarget: true, originIsCurrent: false), .noEligibleOrigin)
+        XCTAssertEqual(session.finish(isDropTarget: true), .noEligibleOrigin)
     }
 
     func testDragFailureStatusesExplainOriginAndStaleWindow() {
@@ -869,6 +865,35 @@ final class DockConfigurationTests: XCTestCase {
         let decoded = try JSONDecoder().decode(PinnedWindow.self, from: data)
         XCTAssertNil(decoded.runtimeWindowID)
         XCTAssertNil(decoded.processIdentifier)
+    }
+
+    func testPinnedWindowEncodingNeverPersistsTheWindowTitle() throws {
+        let window = PinnedWindow(candidate: makeCandidate(
+            windowID: 5,
+            processIdentifier: 6,
+            title: "Private Window Name"
+        ))
+        let data = try JSONEncoder().encode(window)
+        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+
+        XCTAssertFalse(json.contains("Private Window Name"))
+        XCTAssertFalse(json.contains("title"))
+        XCTAssertNil(try JSONDecoder().decode(PinnedWindow.self, from: data).title)
+    }
+
+    /// State written by an earlier version can carry a title. It still has to decode, so a saved
+    /// list is never lost by the stricter encoding.
+    func testStateThatCarriedATitleStillDecodes() throws {
+        let id = UUID()
+        let json = """
+        {"id":"\(id.uuidString)","bundleIdentifier":"com.example.legacy","title":"Private Window Name","addedAt":700000000}
+        """
+
+        let decoded = try JSONDecoder().decode(PinnedWindow.self, from: Data(json.utf8))
+
+        XCTAssertEqual(decoded.id, id)
+        XCTAssertEqual(decoded.bundleIdentifier, "com.example.legacy")
+        XCTAssertEqual(decoded.title, "Private Window Name")
     }
 
     func testWindowCaptureTargetRequiresUniqueWindowAndProcessIdentity() {
@@ -915,15 +940,15 @@ final class DockConfigurationTests: XCTestCase {
         let candidate = makeCandidate(windowID: 9, processIdentifier: 90)
         var session = WindowDragSession(threshold: 8)
         session.begin(at: .zero, candidate: candidate)
-        XCTAssertNil(session.finish(isDropTarget: true, originIsCurrent: true))
+        XCTAssertNil(session.finish(isDropTarget: true))
 
         session.begin(at: .zero, candidate: candidate)
         session.move(to: CGPoint(x: 3, y: 0))
-        XCTAssertEqual(session.finish(isDropTarget: true, originIsCurrent: true), .dragTooShort)
+        XCTAssertEqual(session.finish(isDropTarget: true), .dragTooShort)
 
         session.begin(at: .zero, candidate: candidate)
         session.move(to: CGPoint(x: 8, y: 0))
-        XCTAssertEqual(session.finish(isDropTarget: false, originIsCurrent: true), .outsideDropTarget)
+        XCTAssertEqual(session.finish(isDropTarget: false), .outsideDropTarget)
     }
 
     func testPinnedWindowAvailabilityIsNotPersisted() throws {

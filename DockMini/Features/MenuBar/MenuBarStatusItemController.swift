@@ -280,7 +280,8 @@ private final class PinnedWindowMenuRow: NSView {
             ]))
         }
         rowButton.attributedTitle = text
-        removeButton.contentTintColor = isHighlighted ? .selectedMenuItemTextColor : .tertiaryLabelColor
+        // The remove action is destructive, so its button is red in the row it appears in.
+        removeButton.contentTintColor = isHighlighted ? .systemRed : .tertiaryLabelColor
     }
 
     @objc private func activateWindow() { activate() }

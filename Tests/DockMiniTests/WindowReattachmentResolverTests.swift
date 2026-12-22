@@ -161,6 +161,254 @@ final class WindowReattachmentResolverTests: XCTestCase {
 
         XCTAssertEqual(match?.windowID, 77)
     }
+
+    // MARK: Stage Manager
+
+    /// Under Stage Manager the window server reports the strip thumbnail's frame while Accessibility
+    /// still reports the real window. The thumbnail belongs to that Accessibility window.
+    func testStageManagerThumbnailMatchesItsAccessibilityWindow() {
+        let thumbnail = WindowCandidate(
+            windowID: 95,
+            processIdentifier: 798,
+            bundleIdentifier: "com.spotify.client",
+            title: "Spotify Free",
+            ownerName: "Spotify",
+            bounds: CGRect(x: 15, y: 626, width: 145, height: 154),
+            isOnScreen: true
+        )
+        let realWindow = AccessibilityWindowFrame(
+            title: "Spotify Free",
+            frame: CGRect(x: 238, y: 51, width: 1488, height: 1004)
+        )
+
+        let choices = WindowReattachmentResolver.standardWindowCandidates(
+            matching: [realWindow],
+            among: [thumbnail]
+        )
+
+        XCTAssertEqual(choices.map(\.windowID), [95])
+    }
+
+    /// The Stage Manager strip shrinks thumbnails below the minimum size of a real window. A
+    /// thumbnail of an Accessibility standard window is still that window.
+    func testStageManagerThumbnailBelowTheMinimumWindowSideStillMatches() {
+        let thumbnail = WindowCandidate(
+            windowID: 96,
+            processIdentifier: 798,
+            bundleIdentifier: "com.spotify.client",
+            title: "Spotify Free",
+            ownerName: "Spotify",
+            bounds: CGRect(x: 15, y: 626, width: 80, height: 90),
+            isOnScreen: true
+        )
+        let realWindow = AccessibilityWindowFrame(
+            title: "Spotify Free",
+            frame: CGRect(x: 238, y: 51, width: 1488, height: 1004)
+        )
+
+        let choices = WindowReattachmentResolver.standardWindowCandidates(
+            matching: [realWindow],
+            among: [thumbnail]
+        )
+
+        XCTAssertEqual(choices.map(\.windowID), [96])
+    }
+
+    func testScaledDownWindowWithAnotherTitleIsNotAStageManagerThumbnail() {
+        let other = WindowCandidate(
+            windowID: 97,
+            processIdentifier: 798,
+            bundleIdentifier: "com.spotify.client",
+            title: "Music",
+            ownerName: "Spotify",
+            bounds: CGRect(x: 15, y: 626, width: 145, height: 154),
+            isOnScreen: true
+        )
+        let realWindow = AccessibilityWindowFrame(
+            title: "Spotify Free",
+            frame: CGRect(x: 238, y: 51, width: 1488, height: 1004)
+        )
+
+        let choices = WindowReattachmentResolver.standardWindowCandidates(
+            matching: [realWindow],
+            among: [other]
+        )
+
+        XCTAssertTrue(choices.isEmpty)
+    }
+
+    func testSeveralScaledDownWindowsWithTheSameTitleAreNotGuessed() {
+        let first = WindowCandidate(
+            windowID: 98,
+            processIdentifier: 798,
+            bundleIdentifier: "com.spotify.client",
+            title: "Spotify Free",
+            ownerName: "Spotify",
+            bounds: CGRect(x: 15, y: 626, width: 145, height: 154),
+            isOnScreen: true
+        )
+        let second = WindowCandidate(
+            windowID: 99,
+            processIdentifier: 798,
+            bundleIdentifier: "com.spotify.client",
+            title: "Spotify Free",
+            ownerName: "Spotify",
+            bounds: CGRect(x: 15, y: 400, width: 145, height: 154),
+            isOnScreen: true
+        )
+        let realWindow = AccessibilityWindowFrame(
+            title: "Spotify Free",
+            frame: CGRect(x: 238, y: 51, width: 1488, height: 1004)
+        )
+
+        let choices = WindowReattachmentResolver.standardWindowCandidates(
+            matching: [realWindow],
+            among: [first, second]
+        )
+
+        XCTAssertTrue(choices.isEmpty)
+    }
+
+    func testARealWindowAndAStageManagerThumbnailAreBothChoices() {
+        let real = WindowCandidate(
+            windowID: 51,
+            processIdentifier: 42,
+            bundleIdentifier: saved.bundleIdentifier,
+            title: "Doc A",
+            ownerName: "App",
+            bounds: CGRect(x: 20, y: 30, width: 800, height: 600),
+            isOnScreen: true
+        )
+        let thumbnail = WindowCandidate(
+            windowID: 52,
+            processIdentifier: 42,
+            bundleIdentifier: saved.bundleIdentifier,
+            title: "Doc B",
+            ownerName: "App",
+            bounds: CGRect(x: 15, y: 626, width: 160, height: 120),
+            isOnScreen: true
+        )
+        let helper = WindowCandidate(
+            windowID: 53,
+            processIdentifier: 42,
+            bundleIdentifier: saved.bundleIdentifier,
+            title: "Inspector",
+            ownerName: "App",
+            bounds: CGRect(x: 900, y: 30, width: 420, height: 500),
+            isOnScreen: true
+        )
+        let windows = [
+            AccessibilityWindowFrame(title: "Doc A", frame: real.bounds),
+            AccessibilityWindowFrame(title: "Doc B", frame: CGRect(x: 500, y: 100, width: 1200, height: 900)),
+        ]
+
+        let choices = WindowReattachmentResolver.standardWindowCandidates(
+            matching: windows,
+            among: [real, thumbnail, helper]
+        )
+
+        XCTAssertEqual(choices.map(\.windowID), [51, 52])
+    }
+
+    // MARK: Reattachment candidates
+
+    /// Activity Monitor can report no Accessibility standard windows while CoreGraphics still lists
+    /// stale real-sized surfaces off screen. Those cannot be raised when clicked, so they must not
+    /// be offered for reattachment.
+    func testNoReattachmentChoicesWhenTheAppReportsNoStandardWindow() {
+        let staleHelper = WindowCandidate(
+            windowID: 942,
+            processIdentifier: 796,
+            bundleIdentifier: "com.apple.ActivityMonitor",
+            title: nil,
+            ownerName: "活动监视器",
+            bounds: CGRect(x: 0, y: 580, width: 500, height: 500),
+            isOnScreen: false
+        )
+        let staleMain = WindowCandidate(
+            windowID: 94,
+            processIdentifier: 796,
+            bundleIdentifier: "com.apple.ActivityMonitor",
+            title: "活动监视器",
+            ownerName: "活动监视器",
+            bounds: CGRect(x: 895, y: 181, width: 1143, height: 758),
+            isOnScreen: false
+        )
+
+        let choices = WindowReattachmentResolver.reattachmentCandidates(
+            among: [staleHelper, staleMain],
+            accessibilityWindows: []
+        )
+
+        XCTAssertTrue(choices.isEmpty)
+    }
+
+    func testReattachmentCandidatesFallBackToRealWindowsWithoutAccessibility() {
+        let helper = window(1, width: 500, height: 500, onScreen: false)
+        let main = window(2, width: 1143, height: 758, onScreen: true)
+
+        let choices = WindowReattachmentResolver.reattachmentCandidates(
+            among: [helper, main],
+            accessibilityWindows: nil
+        )
+
+        XCTAssertEqual(choices.map(\.windowID), [2, 1])
+    }
+
+    func testReattachmentCandidatesOfferOnlyTheAccessibilityStandardWindow() {
+        let helper = WindowCandidate(
+            windowID: 942,
+            processIdentifier: 796,
+            bundleIdentifier: "com.apple.ActivityMonitor",
+            title: nil,
+            ownerName: "活动监视器",
+            bounds: CGRect(x: 0, y: 580, width: 500, height: 500),
+            isOnScreen: false
+        )
+        let main = WindowCandidate(
+            windowID: 94,
+            processIdentifier: 796,
+            bundleIdentifier: "com.apple.ActivityMonitor",
+            title: "活动监视器",
+            ownerName: "活动监视器",
+            bounds: CGRect(x: 895, y: 181, width: 1143, height: 758),
+            isOnScreen: false
+        )
+        let standard = AccessibilityWindowFrame(
+            title: "活动监视器 – 所有进程",
+            frame: main.bounds
+        )
+
+        let choices = WindowReattachmentResolver.reattachmentCandidates(
+            among: [helper, main],
+            accessibilityWindows: [standard]
+        )
+
+        XCTAssertEqual(choices.map(\.windowID), [94])
+    }
+
+    func testReattachmentCandidatesIncludeAStageManagerThumbnail() {
+        let thumbnail = WindowCandidate(
+            windowID: 95,
+            processIdentifier: 798,
+            bundleIdentifier: "com.spotify.client",
+            title: "Spotify Free",
+            ownerName: "Spotify",
+            bounds: CGRect(x: 15, y: 626, width: 145, height: 154),
+            isOnScreen: true
+        )
+        let standard = AccessibilityWindowFrame(
+            title: "Spotify Free",
+            frame: CGRect(x: 238, y: 51, width: 1488, height: 1004)
+        )
+
+        let choices = WindowReattachmentResolver.reattachmentCandidates(
+            among: [thumbnail],
+            accessibilityWindows: [standard]
+        )
+
+        XCTAssertEqual(choices.map(\.windowID), [95])
+    }
 }
 
 final class WindowReattachmentSpaceTests: XCTestCase {

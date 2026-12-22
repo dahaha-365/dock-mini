@@ -10,7 +10,7 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var dragMonitorStatus: DragMonitorStatus = .stopped
     @Published private(set) var isPinnedPersistenceEnabled = false
     @Published private(set) var pendingReattachmentCount = 0
-    @Published private(set) var isPinShortcutConflicting = false
+    @Published private(set) var pinShortcutRegistration: GlobalHotKeyRegistrationState = .registered
     @Published private(set) var launchAtLoginState: LaunchAtLoginState = .disabled
     @Published private(set) var launchAtLoginFailed = false
 
@@ -39,6 +39,11 @@ final class AppEnvironment: ObservableObject {
     private var previousApplicationToken: NSObjectProtocol?
     private var previousFrontmostProcessIdentifier: Int32?
     private var refreshCoordinator: PinnedContentRefreshCoordinator!
+    /// Whether a pass that binds saved entries automatically is still reading the window list.
+    private var isAutoReattaching = false
+    /// Chooser shown when an entry has to be bound to a window by hand. Tests inject their own, so the
+    /// modal alert does not block them.
+    var chooseWindow: @MainActor ([WindowCandidate], DockLanguage, NSImage?) -> WindowCandidate? = AppEnvironment.chooseWindowCandidate
 
     init(
         windowDiscovery injectedDiscovery: WindowDiscovering? = nil,
@@ -132,8 +137,8 @@ final class AppEnvironment: ObservableObject {
             self.globalHotKey.update(shortcut: configuration.pinShortcut)
             self.configurationStore.save(configuration)
         }
-        globalHotKey.onRegistrationChange = { [weak self] isConflicting in
-            self?.isPinShortcutConflicting = isConflicting
+        globalHotKey.onRegistrationChange = { [weak self] state in
+            self?.pinShortcutRegistration = state
         }
         dockController.onPinningStatusNotice = { [weak self] status in
             self?.showPinningStatusNotice(status)
@@ -203,10 +208,7 @@ final class AppEnvironment: ObservableObject {
         let started = dragMonitor.start(
             candidateAtPoint: { [weak self] point in
                 guard let self else { return nil }
-                return self.windowDiscovery.candidate(at: point, excludingProcessID: self.processIdentifier)
-            },
-            isCurrent: { [weak self] candidate in
-                self?.windowDiscovery.isCurrent(candidate) ?? false
+                return await self.windowDiscovery.candidate(at: point, excludingProcessID: self.processIdentifier)
             },
             isDropTarget: { [weak self] point in
                 self?.dockController.windowDiscoveryBounds.contains(point) ?? false
@@ -223,7 +225,9 @@ final class AppEnvironment: ObservableObject {
             onDrop: { [weak self] candidate, point in
                 guard let self else { return .stale }
                 let insertionIndex = self.dockController.pinnedWindowInsertionIndex(atCoreGraphicsPoint: point)
-                return self.pin(candidate, insertionIndex: insertionIndex)
+                // The drop validates the window once and pins from that result; the monitor does not
+                // enumerate the session again.
+                return await self.pin(candidate, insertionIndex: insertionIndex)
             },
             onStatusChange: { [weak self] status in
                 self?.dragMonitorStatus = status
@@ -334,7 +338,7 @@ final class AppEnvironment: ObservableObject {
                 .filter { $0.availability.needsWindowBinding }
                 .map(\.bundleIdentifier)
         ).filter { !$0.isEmpty }
-        let snapshot = windowDiscovery.windowSnapshot(forBundleIdentifiers: Array(reattachBundleIdentifiers))
+        let snapshot = await windowDiscovery.windowSnapshot(forBundleIdentifiers: Array(reattachBundleIdentifiers))
         let update = applyPinnedContent(snapshot: snapshot)
         var changed = update.changed
         changed = await refreshHiddenTitles(update.titleLookups) || changed
@@ -364,14 +368,16 @@ final class AppEnvironment: ObservableObject {
     /// Updates the stored title, bounds and availability of every pinned window from one snapshot.
     /// Membership is not altered here. Windows whose title CoreGraphics hides are reported for a
     /// separate Accessibility lookup.
+    ///
+    /// Every entry that still carries a runtime identity is resolved again, not only the available
+    /// ones: an entry that was marked unavailable may refer to a window that exists again, and an
+    /// entry whose application recreated its window follows the window that keeps its title.
     private func applyPinnedContent(snapshot: WindowRefreshSnapshot) -> (changed: Bool, titleLookups: [(index: Int, candidate: WindowCandidate)]) {
         var changed = false
         var titleLookups: [(index: Int, candidate: WindowCandidate)] = []
         for index in pinnedWindows.indices {
             guard pinnedWindows[index].availability != .needsReattachment,
-                  let processIdentifier = pinnedWindows[index].processIdentifier
-            else { continue }
-            guard pinnedWindows[index].availability == .available,
+                  let processIdentifier = pinnedWindows[index].processIdentifier,
                   let runtimeWindowID = pinnedWindows[index].runtimeWindowID
             else { continue }
             let stored = WindowCandidate(
@@ -474,19 +480,27 @@ final class AppEnvironment: ObservableObject {
             toast.show(localized(.activeWindowAccessibilityRequired), level: .error)
             return
         }
-        guard let targetProcessIdentifier = previousFrontmostProcessIdentifier,
-              let candidate = windowDiscovery.frontmostWindowCandidate(
-                processIdentifier: targetProcessIdentifier,
-                excludingProcessID: processIdentifier
-              ) else {
+        guard let targetProcessIdentifier = previousFrontmostProcessIdentifier else {
             toast.show(localized(.noActiveAppWindow), level: .warning)
             return
         }
-        let result = pin(candidate)
-        if result == .alreadyPinned {
-            toast.show(localized(.alreadyPinned), level: .warning)
-        } else if result == .stale {
-            toast.show(localized(.activeWindowChanged), level: .warning)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            // The window list and the Accessibility attributes of the application are read off the
+            // main actor, so the hot key never blocks the UI.
+            guard let candidate = await self.windowDiscovery.frontmostWindowCandidate(
+                processIdentifier: targetProcessIdentifier,
+                excludingProcessID: self.processIdentifier
+            ) else {
+                self.toast.show(self.localized(.noActiveAppWindow), level: .warning)
+                return
+            }
+            let result = await self.pin(candidate)
+            if result == .alreadyPinned {
+                self.toast.show(self.localized(.alreadyPinned), level: .warning)
+            } else if result == .stale {
+                self.toast.show(self.localized(.activeWindowChanged), level: .warning)
+            }
         }
     }
 
@@ -523,12 +537,20 @@ final class AppEnvironment: ObservableObject {
     func autoReattachSavedWindows() {
         let waiting = pinnedWindows.filter { $0.availability.needsWindowBinding }
         guard !waiting.isEmpty else { return }
+        // A pass that is already reading the window list serves this request: without the guard the
+        // entries are still waiting while that pass runs, so a second pass would enumerate again.
+        guard !isAutoReattaching else { return }
+        isAutoReattaching = true
         let bundleIdentifiers = Set(waiting.map(\.bundleIdentifier)).filter { !$0.isEmpty }
-        let snapshot = windowDiscovery.windowSnapshot(forBundleIdentifiers: Array(bundleIdentifiers))
-        guard reattachSavedWindowsAutomatically(using: snapshot) else { return }
-        syncPinnedPersistence()
-        updatePersistenceState()
-        dockController.updatePinnedWindows(pinnedWindows)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.isAutoReattaching = false }
+            let snapshot = await self.windowDiscovery.windowSnapshot(forBundleIdentifiers: Array(bundleIdentifiers))
+            guard self.reattachSavedWindowsAutomatically(using: snapshot) else { return }
+            self.syncPinnedPersistence()
+            self.updatePersistenceState()
+            self.dockController.updatePinnedWindows(self.pinnedWindows)
+        }
     }
 
     /// Rebinds saved entries whose application shows an unambiguous window again.
@@ -568,8 +590,21 @@ final class AppEnvironment: ObservableObject {
     }
 
     func beginReattachment(id: UUID) {
-        guard let savedWindow = pinnedWindows.first(where: { $0.id == id && $0.availability.needsWindowBinding }) else { return }
-        let snapshot = windowDiscovery.windowSnapshot(forBundleIdentifiers: [savedWindow.bundleIdentifier])
+        Task { @MainActor [weak self] in
+            await self?.performReattachment(id: id)
+        }
+    }
+
+    /// Binds an entry to a window the user picks.
+    ///
+    /// Every entry that is not bound to a current window can be bound by hand, including an entry
+    /// whose application recreated its window. The window list is read off the main actor, so the
+    /// panel stays responsive while the app's windows are resolved.
+    private func performReattachment(id: UUID) async {
+        guard let requested = pinnedWindows.first(where: { $0.id == id && $0.availability != .available }) else { return }
+        let snapshot = await windowDiscovery.windowSnapshot(forBundleIdentifiers: [requested.bundleIdentifier])
+        // The entry may have been bound, removed or changed while the window list was read.
+        guard let savedWindow = pinnedWindows.first(where: { $0.id == id && $0.availability != .available }) else { return }
         let candidates = snapshot.allCandidates
         let allEligible = snapshot.reattachableCandidates(for: savedWindow.bundleIdentifier)
         let eligible = allEligible.filter { !WindowPinResultResolver.isPinned($0, among: pinnedWindows) }
@@ -584,10 +619,10 @@ final class AppEnvironment: ObservableObject {
         let savedItem = PersistedPinnedWindow(window: savedWindow)
         let appIcon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: savedWindow.bundleIdentifier)
             .map { NSWorkspace.shared.icon(forFile: $0.path) }
-        guard let selectedCandidate = Self.chooseWindowCandidate(
+        guard let selectedCandidate = chooseWindow(
             eligible,
-            language: configuration.language,
-            icon: appIcon
+            configuration.language,
+            appIcon
         ) else { return }
         guard WindowReattachmentResolver.canReattach(selectedCandidate, to: savedItem, among: candidates),
               snapshot.contains(selectedCandidate),
@@ -622,22 +657,36 @@ final class AppEnvironment: ObservableObject {
     func retryPinnedWindow(id: UUID) {
         guard let index = pinnedWindows.firstIndex(where: { $0.id == id }) else { return }
         let pinnedWindow = pinnedWindows[index]
-        guard let processIdentifier = pinnedWindow.processIdentifier,
-              windowDiscovery.isProcessRunning(processIdentifier),
-              windowDiscovery.isCurrent(WindowCandidate(
-                windowID: pinnedWindow.runtimeWindowID ?? 0,
-                processIdentifier: processIdentifier,
-                bundleIdentifier: pinnedWindow.bundleIdentifier,
-                title: pinnedWindow.title,
-                ownerName: nil,
-                bounds: pinnedWindow.bounds ?? .zero
-              ))
-        else {
+        guard let processIdentifier = pinnedWindow.processIdentifier else {
             toast.show(localized(.unavailableWindow), level: .error)
             return
         }
-        pinnedWindows[index].availability = .available
-        dockController.updatePinnedWindows(pinnedWindows)
+        let candidate = WindowCandidate(
+            windowID: pinnedWindow.runtimeWindowID ?? 0,
+            processIdentifier: processIdentifier,
+            bundleIdentifier: pinnedWindow.bundleIdentifier,
+            title: pinnedWindow.title,
+            ownerName: nil,
+            bounds: pinnedWindow.bounds ?? .zero
+        )
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let isProcessRunning = self.windowDiscovery.isProcessRunning(processIdentifier)
+            guard isProcessRunning, await self.windowDiscovery.isCurrent(candidate) else {
+                if isProcessRunning {
+                    // The application runs but the window the entry referred to is gone. The entry
+                    // can be bound to one of the application's windows by hand, which is more useful
+                    // than reporting a failure the user cannot act on.
+                    await self.performReattachment(id: id)
+                } else {
+                    self.toast.show(self.localized(.unavailableWindow), level: .error)
+                }
+                return
+            }
+            guard let currentIndex = self.pinnedWindows.firstIndex(where: { $0.id == id }) else { return }
+            self.pinnedWindows[currentIndex].availability = .available
+            self.dockController.updatePinnedWindows(self.pinnedWindows)
+        }
     }
 
     func activate(_ window: PinnedWindow) {
@@ -697,12 +746,28 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
+    deinit {
+        // An explicit shutdown() is still the owner's contract; this is a backstop for the workspace
+        // observer, which must not outlive the environment.
+        if let previousApplicationToken {
+            NSWorkspace.shared.notificationCenter.removeObserver(previousApplicationToken)
+        }
+    }
+
     private func startPreview(for window: PinnedWindow, onFrame: @escaping (CGImage?, WindowServiceError?) -> Void) {
         Task { @MainActor in
             do {
                 try await windowCapture.startPreview(for: window, onFrame: onFrame)
             } catch {
-                onFrame(nil, error as? WindowServiceError)
+                let error = error as? WindowServiceError
+                // A window that is not on screen produces no live frames, but the window server still
+                // keeps its last content, which a still capture can read. The preview shows that image
+                // and reports that the window is not on screen, so the panel can say so next to it.
+                if error == .windowNotVisible, let still = try? await windowCapture.captureStill(for: window) {
+                    onFrame(still, .windowNotVisible)
+                } else {
+                    onFrame(nil, error)
+                }
             }
         }
     }
@@ -717,11 +782,13 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
-    private func pin(_ candidate: WindowCandidate, insertionIndex: Int? = nil) -> WindowPinResult {
+    /// Pins a window after validating that its runtime identity is still current. The session window list
+    /// is read off the main actor, so a drop never stalls the pointer or the panel.
+    private func pin(_ candidate: WindowCandidate, insertionIndex: Int? = nil) async -> WindowPinResult {
         let result = WindowPinResultResolver.resolve(
             candidate,
             against: pinnedWindows,
-            isCurrent: windowDiscovery.isCurrent(candidate)
+            isCurrent: await windowDiscovery.isCurrent(candidate)
         )
         guard result == .pinned else { return result }
         let pinnedWindow = PinnedWindow(candidate: candidate)

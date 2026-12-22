@@ -164,6 +164,23 @@ struct WindowPreviewContent: View {
                         .frame(width: model.imageSize.width, height: model.imageSize.height)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: model.onActivateWindow)
+                        .overlay(alignment: .bottom) {
+                            // A still of a window that is not on screen keeps its note next to the
+                            // image. The note does not take clicks, so the image still activates the
+                            // pinned window.
+                            if let message = model.message {
+                                Text(message)
+                                    .font(.caption)
+                                    .foregroundStyle(.primary)
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: model.imageSize.width - 12)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .padding(6)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                 } else {
                     VStack(spacing: 8) {
                         Group {

@@ -35,42 +35,74 @@ final class WindowActivationService: WindowActivating {
         // background application cannot be found there at all.
         if !app.isActive {
             app.unhide()
-            app.activate(options: [.activateIgnoringOtherApps])
+        }
+        let activated = app.activate(options: [.activateIgnoringOtherApps])
+        if let error = WindowActivationFrontPolicy.error(
+            activateSucceeded: activated,
+            isProcessAlive: windowDiscovery.isProcessRunning(pid)
+        ) {
+            throw error
         }
 
-        // The tree of the application settles a moment after it came to the front.
-        var targetWindow = addressableWindow(of: target, among: candidates)
-        if targetWindow == nil {
-            for _ in 0..<3 {
-                try? await Task.sleep(for: .milliseconds(120))
-                targetWindow = addressableWindow(of: target, among: candidates)
-                if targetWindow != nil { break }
-            }
-        }
-        guard let targetWindow else {
+        // Resolving the Accessibility window and raising it both message the application, so they
+        // run off the main actor: an application that is busy must not stall the UI while one of
+        // its windows is activated.
+        let cache = axApplicationCache
+        let outcome = await Task.detached(priority: .userInitiated) {
+            await Self.raise(target, among: candidates, using: cache)
+        }.value
+        switch outcome {
+        case .raised:
+            return
+        case .notAddressable:
             // The window is still in the session, but the application does not expose it as an
             // addressable Accessibility window right now. An inactive tab of a tabbed application
             // cannot be raised from the outside.
             throw WindowServiceError.windowNotActivatable
-        }
-
-        guard app.activate(options: [.activateIgnoringOtherApps]) else {
-            throw WindowServiceError.processNotRunning
-        }
-        guard AXUIElementPerformAction(targetWindow, kAXRaiseAction as CFString) == .success else {
+        case .raiseFailed:
             throw WindowServiceError.unsupportedWindow
         }
+    }
+
+    private enum RaiseOutcome: Sendable {
+        case raised
+        case notAddressable
+        case raiseFailed
+    }
+
+    /// Brings the window to the front of its application.
+    ///
+    /// The tree of the application settles a moment after it came to the front, so the lookup is
+    /// repeated a few times before the window is treated as not addressable.
+    private nonisolated static func raise(
+        _ target: WindowCandidate,
+        among candidates: [WindowCandidate],
+        using cache: AXApplicationCache
+    ) async -> RaiseOutcome {
+        var window = addressableWindow(of: target, among: candidates, using: cache)
+        if window == nil {
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(120))
+                window = addressableWindow(of: target, among: candidates, using: cache)
+                if window != nil { break }
+            }
+        }
+        guard let window else { return .notAddressable }
+        return AXUIElementPerformAction(window, kAXRaiseAction as CFString) == .success
+            ? .raised
+            : .raiseFailed
     }
 
     /// The Accessibility window that belongs to the given session window.
     ///
     /// An application that exposes the same window twice is still one window: the standard window
     /// is the real one.
-    private func addressableWindow(
+    private nonisolated static func addressableWindow(
         of target: WindowCandidate,
-        among candidates: [WindowCandidate]
+        among candidates: [WindowCandidate],
+        using cache: AXApplicationCache
     ) -> AXUIElement? {
-        let applicationElement = axApplicationCache.application(for: target.processIdentifier)
+        let applicationElement = cache.application(for: target.processIdentifier)
         var windowsReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
             applicationElement,
@@ -85,7 +117,7 @@ final class WindowActivationService: WindowActivating {
         for element in windows {
             guard let bounds = bounds(of: element) else { continue }
             let title = title(of: element)
-            guard let candidate = WindowCandidateResolver.uniqueCandidate(
+            guard let candidate = WindowCandidateResolver.addressableCandidate(
                 processIdentifier: target.processIdentifier,
                 bounds: bounds,
                 title: title,
@@ -101,7 +133,7 @@ final class WindowActivationService: WindowActivating {
         return matches.first?.element
     }
 
-    private func title(of element: AXUIElement) -> String? {
+    private nonisolated static func title(of element: AXUIElement) -> String? {
         var reference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
             element,
@@ -111,13 +143,13 @@ final class WindowActivationService: WindowActivating {
         return reference as? String
     }
 
-    private func copyAttribute(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+    private nonisolated static func copyAttribute(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
         var reference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &reference) == .success else { return nil }
         return reference
     }
 
-    private func bounds(of element: AXUIElement) -> CGRect? {
+    private nonisolated static func bounds(of element: AXUIElement) -> CGRect? {
         var positionReference: CFTypeRef?
         var sizeReference: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
@@ -141,7 +173,7 @@ final class WindowActivationService: WindowActivating {
         var position = CGPoint.zero
         var size = CGSize.zero
         guard AXValueGetValue(positionValue, .cgPoint, &position),
-              AXValueGetValue(sizeValue, .cgSize, &size)
+            AXValueGetValue(sizeValue, .cgSize, &size)
         else { return nil }
         return CGRect(origin: position, size: size)
     }

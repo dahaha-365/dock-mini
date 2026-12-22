@@ -1,6 +1,6 @@
 # ADR-033: Preview a window that is not on screen
 
-- Status: Accepted
+- Status: Accepted (the live-mode outcome is superseded by `docs/adr/046-live-preview-falls-back-to-a-still.md`)
 - Date: 2026-11-18
 
 ## Context

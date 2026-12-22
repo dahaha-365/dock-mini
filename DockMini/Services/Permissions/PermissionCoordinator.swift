@@ -151,4 +151,10 @@ final class PermissionCoordinator: ObservableObject {
         promptHintTask?.cancel()
         promptHintTask = nil
     }
+
+    deinit {
+        // An explicit shutdown() is still the owner's contract; this is a backstop for both tasks.
+        statusRefreshTask?.cancel()
+        promptHintTask?.cancel()
+    }
 }
