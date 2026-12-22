@@ -350,6 +350,7 @@ a:focus-visible, select:focus-visible {
 .site-footer .brand-mark { width: 29px; height: 29px; border-radius: 8px; }
 .site-footer p { margin: 0; text-align: center; }
 .site-footer p span { display: block; margin-top: 3px; color: color-mix(in srgb, var(--site-muted) 75%, transparent); font-size: 9px; }
+.site-footer p a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .footer-top { display: inline-flex; align-items: center; justify-self: end; gap: 7px; font-weight: 650; }
 .footer-top .iconify { font-size: 14px; }
 

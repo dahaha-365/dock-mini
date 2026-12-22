@@ -174,7 +174,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     start: {
       eyebrow: 'Native macOS app · Apple Silicon',
       title: 'Get Dock Mini for your Mac.',
-      body: 'Dock Mini is a closed-source native app, currently in private testing. When the first public release ships, the packaged download will be available here.',
+      body: 'Dock Mini is an open-source native app licensed under AGPL-3.0. When the first public release ships, the packaged download will be available here.',
       note: 'A download link will be added here when a distributable release is published.',
       button: 'Back to top'
     },
@@ -236,7 +236,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     theme: { label: '主题', light: '浅色', system: '跟随系统', dark: '深色' },
     start: {
       eyebrow: '原生 macOS 应用 · Apple 芯片', title: '在你的 Mac 上使用 Dock Mini。',
-      body: 'Dock Mini 是一款闭源原生应用，目前处于内部测试阶段。首个公开版本发布后，将在此提供打包好的下载。',
+      body: 'Dock Mini 是一款基于 AGPL-3.0 许可的开源原生应用。首个公开版本发布后，将在此提供打包好的下载。',
       note: '正式发布可下载版本后，将在此添加下载链接。', button: '返回顶部'
     },
     footer: { tagline: '把重要窗口收在手边。', top: '返回顶部' }
@@ -297,7 +297,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     theme: { label: '主題', light: '淺色', system: '跟隨系統', dark: '深色' },
     start: {
       eyebrow: '原生 macOS App · Apple 晶片', title: '在你的 Mac 上使用 Dock Mini。',
-      body: 'Dock Mini 是一款閉源原生 App，目前處於內部測試階段。首個公開版本發佈後，將在此提供封裝好的下載。',
+      body: 'Dock Mini 是一款以 AGPL-3.0 授權的開源原生 App。首個公開版本發佈後，將在此提供封裝好的下載。',
       note: '正式發佈可下載版本後，將在此加入下載連結。', button: '回到頂端'
     },
     footer: { tagline: '把重要視窗收在手邊。', top: '回到頂端' }
@@ -358,7 +358,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     theme: { label: 'Thème', light: 'Clair', system: 'Système', dark: 'Sombre' },
     start: {
       eyebrow: 'Application macOS native · Apple Silicon', title: 'Obtenez Dock Mini sur votre Mac.',
-      body: 'Dock Mini est une application native à code fermé, actuellement en test interne. Dès la première version publique, le téléchargement packagé sera disponible ici.',
+      body: 'Dock Mini est une application native open source sous licence AGPL-3.0. Dès la première version publique, le téléchargement packagé sera disponible ici.',
       note: 'Un lien de téléchargement sera ajouté ici lors de la publication d’une version distribuable.', button: 'Retour en haut'
     },
     footer: { tagline: 'Une petite étagère pour les fenêtres importantes.', top: 'Retour en haut' }
@@ -419,7 +419,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     theme: { label: 'Design', light: 'Hell', system: 'System', dark: 'Dunkel' },
     start: {
       eyebrow: 'Native macOS-App · Apple Silicon', title: 'Dock Mini für deinen Mac.',
-      body: 'Dock Mini ist eine geschlossene native App, derzeit in interner Erprobung. Sobald die erste öffentliche Version erscheint, steht der paketierte Download hier bereit.',
+      body: 'Dock Mini ist eine quelloffene native App unter der AGPL-3.0-Lizenz. Sobald die erste öffentliche Version erscheint, steht der paketierte Download hier bereit.',
       note: 'Ein Download-Link wird hier ergänzt, sobald eine veröffentlichte Version bereitsteht.', button: 'Nach oben'
     },
     footer: { tagline: 'Ein kleines Regal für wichtige Fenster.', top: 'Nach oben' }
@@ -480,7 +480,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     theme: { label: 'Tema', light: 'Claro', system: 'Sistema', dark: 'Oscuro' },
     start: {
       eyebrow: 'Aplicación nativa de macOS · Apple Silicon', title: 'Consigue Dock Mini en tu Mac.',
-      body: 'Dock Mini es una aplicación nativa de código cerrado, actualmente en pruebas internas. Cuando llegue la primera versión pública, la descarga empaquetada estará disponible aquí.',
+      body: 'Dock Mini es una aplicación nativa de código abierto con licencia AGPL-3.0. Cuando llegue la primera versión pública, la descarga empaquetada estará disponible aquí.',
       note: 'Se añadirá aquí un enlace de descarga cuando haya una versión publicada.', button: 'Volver arriba'
     },
     footer: { tagline: 'Un pequeño estante para las ventanas importantes.', top: 'Volver arriba' }
@@ -541,7 +541,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     theme: { label: 'テーマ', light: 'ライト', system: 'システム', dark: 'ダーク' },
     start: {
       eyebrow: 'ネイティブ macOS アプリ · Apple Silicon', title: 'お使いの Mac で Dock Mini を。',
-      body: 'Dock Mini はクローズドソースのネイティブアプリで、現在内部テスト中です。最初の公開版が提供開始されると、ここからパッケージをダウンロードできます。',
+      body: 'Dock Mini は AGPL-3.0 ライセンスのオープンソースなネイティブアプリです。最初の公開版が提供開始されると、ここからパッケージをダウンロードできます。',
       note: '配布版の公開後、ここにダウンロードリンクを追加します。', button: 'トップへ戻る'
     },
     footer: { tagline: '大切なウィンドウを、すぐ手元に。', top: 'トップへ戻る' }
@@ -602,7 +602,7 @@ export const landingCopy: Record<LandingLocale, LandingCopy> = {
     theme: { label: '테마', light: '라이트', system: '시스템', dark: '다크' },
     start: {
       eyebrow: '네이티브 macOS 앱 · Apple Silicon', title: '당신의 Mac에서 Dock Mini를.',
-      body: 'Dock Mini는 클로즈드 소스 네이티브 앱으로, 현재 내부 테스트 중입니다. 첫 공개 버전이 출시되면 이곳에서 패키지를 다운로드할 수 있습니다.',
+      body: 'Dock Mini는 AGPL-3.0 라이선스의 오픈 소스 네이티브 앱입니다. 첫 공개 버전이 출시되면 이곳에서 패키지를 다운로드할 수 있습니다.',
       note: '배포 버전이 공개되면 이곳에 다운로드 링크를 추가합니다.', button: '맨 위로'
     },
     footer: { tagline: '중요한 창을 가까이에 두세요.', top: '맨 위로' }

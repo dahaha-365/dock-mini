@@ -79,3 +79,7 @@ Dock Mini observes and controls windows belonging to other processes. Accessibil
 ## Current status
 
 P0–P6 provide the native app shell, window pinning/activation/previews, draggable edge-snapping/resizing, optional pin persistence, menu-bar add/remove actions, native menu highlighting and configurable global pin shortcuts. A pinned entry follows the window of an application that is started again when that window is unambiguous, and the user chooses a window when the application shows several. The interface supports Simplified/Traditional Chinese, US English, French, German, Spanish, Japanese and Korean. Preview height can follow image aspect ratio or be set manually. Cross-process behavior and permissions still need physical Apple Silicon verification. Pin-time stills are memory-only and require macOS 14+. See `docs/manual-tests/` and `docs/implementation-status.md` for current acceptance state.
+
+## License
+
+Dock Mini is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0). See [`LICENSE`](LICENSE) for the full license text.

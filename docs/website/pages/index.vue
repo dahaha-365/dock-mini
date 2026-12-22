@@ -288,7 +288,7 @@ const screenshotFiles = ['panel-overview.webp', 'window-preview.webp', 'settings
 
     <footer class="site-footer section-wrap">
       <a class="brand" href="#top"><img class="brand-mark" :src="appIcon" alt="" width="29" height="29"><span>Dock Mini</span></a>
-      <p>{{ copy.footer.tagline }} <span>© {{ year }} Dock Mini</span></p>
+      <p>{{ copy.footer.tagline }} <span>© {{ year }} Dock Mini · <a href="https://github.com/dahaha-365/dock-mini/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0</a></span></p>
       <a class="footer-top" href="#top">{{ copy.footer.top }} <UIcon name="i-lucide-arrow-up" /></a>
     </footer>
   </div>
