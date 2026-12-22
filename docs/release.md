@@ -33,7 +33,7 @@ If Dock Mini is absent from Input Monitoring, open that privacy pane, click `+`,
 
 The repository includes three workflows:
 
-- `.github/workflows/macos-ci.yml` builds arm64 and runs the test suite on pushes to `main`/`master`, pull requests and manual dispatch.
+- `.github/workflows/macos-ci.yml` builds arm64 and runs the test suite on pushes to `main`/`master`, pull requests and manual dispatch. The macOS workflows run on the arm64 `macos-26` runner because the Liquid Glass APIs need the macOS 26 SDK.
 - `.github/workflows/docs-deploy.yml` generates `docs/website` and deploys it to GitHub Pages on pushes that touch `docs/`. Enable Pages in the repository settings with **Source: GitHub Actions**. For project sites the base path defaults to `/<repository-name>/`; override the repository variable `NUXT_APP_BASE_URL` (for example `/`) only when using a custom domain or a user/organization site.
 - `.github/workflows/macos-dmg.yml` runs the tests, builds an arm64 DMG with `./scripts/package-dmg.sh`, uploads `DockMini.dmg` plus its SHA-256 checksum as a workflow artifact, and publishes a GitHub Release with those files when a `v*` tag is pushed. The CI build falls back to ad-hoc signing; configure Developer ID signing and notarization separately as described below.
 
